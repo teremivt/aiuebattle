@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>あいうえバトル</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --ink:#25304d; --paper:#fffdf4; --sky:#37b6ff; --sky-d:#1593dd; --sun:#ffd93b; --coral:#ff6b6b;
+    --pink:#ff8fb2; --mint:#3ddc97; --line:#25304d;
+  }
+  html,body{margin:0}
+  body{
+    font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif; color:var(--ink);
+    background:#7ccdf5;
+    height:100dvh; display:flex; align-items:center; justify-content:center; overflow:hidden;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  /* ===== 16:9 ステージ ===== */
+  .stage{
+    width:min(100vw, calc(100dvh * 16 / 9));
+    aspect-ratio:16/9;
+    container-type:inline-size;
+    background:#aee6ff;
+    background-image:radial-gradient(#ffffff66 3px, transparent 3.5px),radial-gradient(#ffffff44 3px, transparent 3.5px);
+    background-size:56px 56px, 56px 56px; background-position:0 0, 28px 28px;
+    padding:1cqw 1.2cqw;
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  .hidden{display:none!important}
+  .center{text-align:center}
+  .mt{margin-top:.7cqw}
+
+  h1.logo{
+    text-align:center;margin:.2cqw 0 0;font-size:4.6cqw;font-weight:800;letter-spacing:.02em;line-height:1.1;
+  }
+  .logo .a{color:#ff5252}.logo .i{color:#ff9f1a}.logo .u{color:#2f9bff}.logo .e{color:#22b573}.logo .b{color:#9b59d0}
+  .logo-sub{text-align:center;font-weight:800;color:#fff;background:var(--coral);display:table;margin:.5cqw auto 0;padding:.3cqw 1.6cqw;border-radius:999px;border:.28cqw solid var(--line);box-shadow:0 .28cqw 0 var(--line);font-size:1.35cqw}
+  .logo-mini{font-weight:800;font-size:1.9cqw;line-height:1;white-space:nowrap}
+  .logo-mini .a{color:#ff5252}.logo-mini .i{color:#ff9f1a}.logo-mini .u{color:#2f9bff}.logo-mini .e{color:#22b573}.logo-mini .b{color:#9b59d0}
+
+  .card{background:var(--paper);border:.28cqw solid var(--line);border-radius:1.6cqw;box-shadow:0 .45cqw 0 var(--line);padding:1.2cqw}
+  label.flabel{display:block;font-weight:800;margin:.7cqw 0 .4cqw;font-size:1.3cqw}
+  label.flabel:first-child{margin-top:0}
+  input[type=text]{width:100%;font:inherit;font-weight:700;font-size:1.5cqw;padding:.6cqw 1cqw;border:.28cqw solid var(--line);border-radius:1.1cqw;background:#fff;color:var(--ink);min-height:3.4cqw}
+  input[type=text]:focus{outline:.28cqw solid var(--sun);outline-offset:1px}
+  .btn{font:inherit;font-weight:800;border:.28cqw solid var(--line);border-radius:999px;background:#fff;color:var(--ink);padding:.55cqw 1.6cqw;cursor:pointer;box-shadow:0 .35cqw 0 var(--line);font-size:1.3cqw;min-height:3.6cqw}
+  .btn:active{transform:translateY(.25cqw);box-shadow:0 .1cqw 0 var(--line)}
+  .btn.primary{background:var(--sun);font-size:1.55cqw;width:100%;padding:.8cqw}
+  .btn.blue{background:var(--sky);color:#fff}
+  .btn.coral{background:var(--coral);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.small{min-height:3cqw;padding:.35cqw 1.1cqw;font-size:1.15cqw}
+  .btn.big{font-size:1.6cqw;padding:1cqw 1.8cqw;min-height:4.6cqw}
+  .hint{font-size:1.12cqw;font-weight:700;color:#5a6a94;line-height:1.65;margin:.5cqw 0}
+  .err{color:#d63030;font-weight:800;font-size:1.2cqw;min-height:1.6cqw;margin:.4cqw 0}
+  .rowflex{display:flex;gap:.8cqw;flex-wrap:wrap;align-items:flex-end}
+  .rowflex>div{flex:1;min-width:0}
+
+  /* ===== 入室画面（16:9 横並び） ===== */
+  #scr-entry{display:flex;flex-direction:column;flex:1;min-height:0}
+  .entry-grid{display:grid;grid-template-columns:34% 1fr;gap:1.2cqw;flex:1;min-height:0;margin-top:1.1cqw}
+  .entry-grid .card{display:flex;flex-direction:column;justify-content:center}
+  .howto h2{font-size:1.6cqw;margin:0 0 .5cqw}
+  .howto ol{margin:0;padding-left:2cqw}
+  .howto li{font-weight:700;line-height:1.7;margin:.28cqw 0;font-size:1.18cqw}
+  .demo{display:flex;gap:.8cqw;margin-top:.9cqw}
+  .demo-step{flex:1;background:#fff;border:.28cqw solid var(--line);border-radius:1.1cqw;padding:.9cqw .5cqw .7cqw}
+  .demo-cap{font-weight:800;font-size:1.05cqw;text-align:center;margin:.7cqw 0 0;line-height:1.55}
+  .mini-tiles{display:flex;gap:.35cqw;justify-content:center;align-items:flex-start}
+  .mini-tile{width:2.5cqw;height:3.5cqw;border:.25cqw solid var(--line);border-radius:.65cqw;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.35cqw;background:#fff;position:relative}
+  .mini-tile.closed{background:repeating-linear-gradient(45deg,#fff 0 5px,#eef3ff 5px 10px);color:var(--sky-d)}
+  .mini-tile.x{background:#e8ecf5;color:#8b96b5;font-size:1.15cqw}
+  .mini-flag{position:absolute;top:-.65cqw;right:-.25cqw;width:0;height:0;border-left:.65cqw solid var(--coral);border-top:.35cqw solid transparent;border-bottom:.35cqw solid transparent}
+  .arena-foot{text-align:center;font-weight:800;font-size:1.15cqw;padding:.5cqw 0 .1cqw;white-space:nowrap}
+  .arena-foot a{color:var(--sky-d);text-decoration:underline}
+  .mini-cells{display:flex;gap:.35cqw;justify-content:center;padding-top:.5cqw}
+  .mini-cell{width:2.5cqw;height:2.5cqw;border:.25cqw solid var(--line);border-radius:.65cqw;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.25cqw;background:#fff;box-shadow:0 .18cqw 0 var(--line)}
+  .mini-cell.pick{background:var(--sun)}
+
+  /* ===== ゲーム画面（16:9 3カラム） ===== */
+  #scr-game{display:flex;flex-direction:column;flex:1;min-height:0}
+  .topbar{display:flex;gap:.6cqw;align-items:center;margin-bottom:.7cqw}
+  .topbar .spacer{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:.45cqw;background:#fff;border:.25cqw solid var(--line);border-radius:999px;padding:.25cqw 1cqw;font-weight:800;font-size:1.12cqw;min-height:2.7cqw;white-space:nowrap}
+  .dot{width:.85cqw;height:.85cqw;border-radius:50%;background:#bbb;border:.18cqw solid var(--line);flex:none}
+  .dot.on{background:var(--mint)} .dot.wait{background:var(--sun)}
+  .topicbig{text-align:center;font-size:1.9cqw;font-weight:800;background:#fff;border:.28cqw solid var(--line);border-radius:1.2cqw;padding:.45cqw 1cqw;margin-bottom:.8cqw}
+  .topicbig span{color:var(--coral)}
+  .warnbanner{background:#fff1f1;border:.28cqw solid var(--coral);color:#b03a3a;border-radius:1.1cqw;padding:.6cqw 1cqw;font-weight:800;font-size:1.15cqw;line-height:1.6;margin-bottom:.7cqw}
+  .main-grid{display:grid;grid-template-columns:27.5% 1fr 24%;gap:1cqw;flex:1;min-height:0}
+  .col-players{overflow-y:auto;min-height:0;padding:.2cqw .3cqw .6cqw .1cqw}
+  .col-center{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+  .col-log{display:flex;flex-direction:column;min-height:0}
+  .boardcard{background:var(--paper);border:.28cqw solid var(--line);border-radius:1.6cqw;box-shadow:0 .45cqw 0 var(--line);padding:1cqw;display:flex;flex-direction:column}
+  .boardtitle{font-weight:800;font-size:1.5cqw;text-align:center;margin-bottom:.3cqw}
+  .boardtitle.left{text-align:left}
+
+  /* players */
+  .players{display:flex;flex-direction:column;gap:.8cqw}
+  .pcard{background:#fff;border:.28cqw solid var(--line);border-radius:1.4cqw;padding:.7cqw .8cqw .8cqw;position:relative}
+  .pcard.turn{outline:.35cqw solid var(--sun);outline-offset:.15cqw}
+  .pcard.elim{opacity:.55}
+  .phead{display:flex;align-items:center;gap:.5cqw;margin-bottom:.55cqw;flex-wrap:wrap;min-height:2.2cqw}
+  .pdot{width:1.5cqw;height:1.5cqw;border-radius:50%;border:.25cqw solid var(--line);flex:none}
+  .pname{font-weight:800;font-size:1.35cqw}
+  .ptag{font-size:.95cqw;font-weight:800;background:#eef3ff;border:.18cqw solid var(--line);border-radius:999px;padding:.05cqw .7cqw}
+  .ptag.ready{background:#d8ffe9}
+  .ptag.dead{background:var(--coral);color:#fff}
+  .ptag.prog{background:#fff3c4}
+  .tiles{display:flex;flex-direction:row-reverse;gap:.32cqw;justify-content:flex-start}
+  .tile{width:3.05cqw;height:4.35cqw;perspective:300px;flex:none}
+  .tile-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .45s ease}
+  .tile.open .tile-in{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:.25cqw solid var(--line);border-radius:.8cqw;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden}
+  .face.back{background:repeating-linear-gradient(45deg,#fff 0 7px,#f3f6ff 7px 14px)}
+  .face.back .head{margin-top:.35cqw;width:1.45cqw;height:1.45cqw;border-radius:50%;border:.25cqw solid var(--line)}
+  .face.back .q{font-weight:800;font-size:1.3cqw;line-height:1;margin-top:.15cqw}
+  .face.front{transform:rotateY(180deg);background:#fff}
+  .face.front .ch{font-size:1.95cqw;font-weight:800;line-height:1.25;margin-top:.6cqw}
+  .face.front.x{background:#e8ecf5}
+  .face.front.x .ch{color:#8b96b5;font-size:1.6cqw}
+  .face.mine{background:#fffbe8}
+  .flag{position:absolute;top:-.55cqw;right:-.3cqw;width:0;height:0;border-left:.85cqw solid var(--coral);border-top:.4cqw solid transparent;border-bottom:.4cqw solid transparent;z-index:2}
+  .flagpole{position:absolute;top:-.6cqw;right:.45cqw;width:.25cqw;height:1.05cqw;background:var(--line);z-index:2;border-radius:2px}
+  @keyframes tilepop{0%{transform:scale(1)}35%{transform:scale(1.22)}100%{transform:scale(1)}}
+  .tile.newopen{animation:tilepop .5s ease}
+
+  /* board */
+  .turnbanner{text-align:center;font-weight:800;font-size:1.45cqw;margin:.3cqw 0 .7cqw;padding:.45cqw;border-radius:1.1cqw;border:.25cqw dashed var(--line);background:#fff;min-height:3.9cqw;display:flex;align-items:center;justify-content:center}
+  .turnbanner.myturn{background:var(--sun)}
+  .board{display:flex;flex-direction:column;gap:.28cqw;align-items:center}
+  .brow{display:flex;gap:.28cqw;justify-content:center}
+  .cell{width:3.15cqw;height:3.15cqw;font:inherit;font-weight:800;font-size:1.85cqw;border:.25cqw solid var(--line);border-radius:1cqw;background:#fff;color:var(--ink);cursor:pointer;position:relative;padding:0;box-shadow:0 .25cqw 0 var(--line);min-height:0}
+  .cell:active{transform:translateY(.18cqw);box-shadow:0 .08cqw 0 var(--line)}
+  .cell:disabled{cursor:default}
+  .cell.used{background:#ffd9d9;color:#b03a3a;box-shadow:none;transform:none}
+  .cell.used::after{content:"";position:absolute;left:.45cqw;right:.45cqw;top:50%;height:.32cqw;margin-top:-.16cqw;background:var(--coral);border-radius:2px;transform:rotate(-18deg)}
+  .cell.used::before{content:"●";position:absolute;top:-.75cqw;right:-.45cqw;font-size:1.15cqw;color:var(--sun);-webkit-text-stroke:1.5px var(--line)}
+  .cell.hit{background:#ffe9a8}
+  #ready-status{display:block;min-height:1.8cqw}
+  .winner{text-align:center;font-size:2.6cqw;font-weight:800;padding:.8cqw .4cqw;min-height:5cqw;display:flex;align-items:center;justify-content:center}
+
+  /* log */
+  .logcard{flex:1;min-height:0}
+  .log{background:#fff;border:.25cqw solid var(--line);border-radius:1.2cqw;padding:.7cqw .9cqw;font-weight:700;font-size:1.08cqw;line-height:1.75;overflow-y:auto;flex:1;min-height:0}
+  .log div{border-bottom:2px dotted #d5dcf0}.log div:last-child{border-bottom:none}
+
+  /* ===== 縦長画面では通常スクロールにフォールバック ===== */
+  @media (max-aspect-ratio: 1/1){
+    body{height:auto;min-height:100dvh;overflow:auto;align-items:flex-start}
+    .stage{width:100vw;aspect-ratio:auto;height:auto;min-height:100dvh;overflow:visible;padding:12px}
+    h1.logo{font-size:34px}
+    .logo-sub{font-size:14px;border-width:3px;box-shadow:0 3px 0 var(--line);padding:4px 16px}
+    .entry-grid{grid-template-columns:1fr;margin-top:12px}
+    .entry-grid .card{justify-content:flex-start}
+    .card{border-width:3px;border-radius:18px;box-shadow:0 5px 0 var(--line);padding:16px}
+    label.flabel{font-size:15px;margin:12px 0 6px}
+    input[type=text]{font-size:17px;padding:10px 12px;border-width:3px;border-radius:12px;min-height:48px}
+    .btn{font-size:15px;border-width:3px;min-height:46px;padding:8px 18px;box-shadow:0 4px 0 var(--line)}
+    .btn.primary{font-size:18px}
+    .btn.small{font-size:13px;min-height:40px}
+    .btn.big{font-size:18px;min-height:54px}
+    .hint{font-size:13px}.err{font-size:13.5px;min-height:20px}
+    .arena-foot{font-size:12px;padding:10px 0 2px}
+    .howto h2{font-size:19px}.howto li{font-size:14px}
+    .demo{flex-wrap:wrap}
+    .mini-tile{width:30px;height:42px;border-width:3px;font-size:16px}
+    .mini-cell{width:30px;height:30px;border-width:3px;font-size:15px}
+    .demo-cap{font-size:12.5px}
+    .main-grid{grid-template-columns:1fr;flex:none}
+    .col-players,.col-center,.col-log{overflow:visible}
+    .topbar{flex-wrap:wrap}
+    .logo-mini{font-size:22px}
+    .pill{font-size:13px;border-width:2.5px;min-height:34px;padding:3px 12px}
+    .dot{width:11px;height:11px}
+    .topicbig{font-size:20px;border-width:3px;padding:8px}
+    .pcard{border-width:3px}
+    .pname{font-size:16px}.ptag{font-size:11px}
+    .tile{width:40px;height:57px}
+    .face.front .ch{font-size:23px}
+    .face.back .head{width:18px;height:18px}
+    .face.back .q{font-size:15px}
+    .boardcard{border-width:3px;padding:14px}
+    .boardtitle{font-size:17px}
+    .turnbanner{font-size:15.5px;min-height:52px}
+    .cell{width:52px;height:52px;font-size:22px;border-width:3px}
+    .log{font-size:13.5px;max-height:220px;flex:none}
+    .winner{font-size:26px}
+    .warnbanner{font-size:13.5px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .tile-in{transition:none}
+    .tile.newopen{animation:none}
+    .btn:active,.cell:active{transform:none}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <!-- ===== 入室 ===== -->
+  <section id="scr-entry">
+    <h1 class="logo"><span class="a">あ</span><span class="i">い</span><span class="u">う</span><span class="e">え</span><span class="b">バトル</span></h1>
+    <div class="logo-sub">もじあてゲーム</div>
+    <div class="entry-grid">
+      <div class="card">
+        <label class="flabel" for="in-name">👤 あなたの名前</label>
+        <input type="text" id="in-name" maxlength="12" placeholder="例：てれみ" autocomplete="off">
+        <p class="err" id="entry-err"></p>
+        <button class="btn primary" id="btn-join">入室する！</button>
+        <p class="hint mt">🏠 部屋は1つだけ。入室コードはいらないよ。みんなそれぞれ自分のスマホ・PCでこのページを開いて入室してね。あなたの「言葉」はあなたの端末の中だけにあって、他の人には送られません。</p>
+      </div>
+      <div class="card howto">
+        <h2>📖 遊び方</h2>
+        <ol>
+          <li>🎯 お題を決めて、お題に合った <b>2〜7文字</b> のひらがなの言葉をこっそり入力！</li>
+          <li>✏️ 濁点は書かない（が→か）、小さい文字は大きく（っ→つ）。自動で直るよ。足りない分は × になるよ</li>
+          <li>⚔️ 自分の番になったら、50音ボードから1文字を選んで攻撃！</li>
+          <li>🔄 その文字を持っている人は <b>全員</b>（自分も！＝自爆あり）その文字がOPENされるよ</li>
+          <li>🔥 誰かをOPENできたら、もう1回だけ攻撃できる！（1番に最大2回）</li>
+          <li>💀 ×以外の文字が全部OPENになったら脱落…最後まで残った人の勝ち！</li>
+          <li>👀 OPENされた文字の並びと、お題から相手の言葉を推理しよう！文字は右から左へ読むよ（右端＝1文字目🚩）</li>
+        </ol>
+        <div class="demo">
+          <div class="demo-step">
+            <div class="mini-tiles">
+              <span class="mini-tile x">×</span><span class="mini-tile x">×</span><span class="mini-tile closed">？</span><span class="mini-tile closed">？</span><span class="mini-tile closed">？<span class="mini-flag"></span></span>
+            </div>
+            <p class="demo-cap">① お題に合う言葉を<br>こっそり決める（例：すいか）</p>
+          </div>
+          <div class="demo-step">
+            <div class="mini-cells">
+              <span class="mini-cell">あ</span><span class="mini-cell pick">い</span><span class="mini-cell">う</span><span class="mini-cell">え</span><span class="mini-cell">お</span>
+            </div>
+            <p class="demo-cap">② 自分の番に、50音ボードから<br>1文字えらんで攻撃！</p>
+          </div>
+          <div class="demo-step">
+            <div class="mini-tiles">
+              <span class="mini-tile x">×</span><span class="mini-tile x">×</span><span class="mini-tile closed">？</span><span class="mini-tile">い</span><span class="mini-tile">す<span class="mini-flag"></span></span>
+            </div>
+            <p class="demo-cap">③ 「す」「い」を持ってる人は<br>その文字がOPENされるよ</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="arena-foot">テレみゲームアリーナ｜<a href="https://teremivt.github.io/" target="_blank" rel="noopener">https://teremivt.github.io/</a></footer>
+  </section>
+
+  <!-- ===== ゲーム画面 ===== -->
+  <section id="scr-game" class="hidden">
+    <div class="topbar">
+      <span class="logo-mini"><span class="a">あ</span><span class="i">い</span><span class="u">う</span><span class="e">え</span><span class="b">バトル</span></span>
+      <span class="pill"><span class="dot wait" id="net-dot"></span><span id="net-txt">接続中…</span></span>
+      <span class="pill" id="sb-round"></span>
+      <span class="pill" id="sb-turn">✏️ 準備中</span>
+      <span class="pill" id="sb-updated">🕒 最終更新 --:--:--</span>
+      <span class="spacer"></span>
+      <button class="btn small" id="btn-leave">退室する</button>
+    </div>
+    <div class="warnbanner hidden" id="warn-banner"></div>
+    <div class="topicbig" id="topic-view">お題：<span>（まだ決まってないよ）</span></div>
+
+    <div class="main-grid">
+      <aside class="col-players">
+        <div class="players" id="players"></div>
+      </aside>
+
+      <div class="col-center">
+        <!-- ロビー＆言葉入力 -->
+        <div class="card" id="panel-lobby">
+          <label class="flabel" for="in-topic">🎯 お題（誰でも変更OK・全員に同期されるよ）</label>
+          <div class="rowflex">
+            <div><input type="text" id="in-topic" maxlength="20" placeholder="例：飲みもの、動物、くだもの…" autocomplete="off"></div>
+            <button class="btn blue" id="btn-topic" style="flex:none">お題を決める</button>
+          </div>
+          <label class="flabel" for="in-word">✏️ あなたの言葉（2〜7文字・ひらがな）※他の人には見えません</label>
+          <div class="rowflex">
+            <div><input type="text" id="in-word" maxlength="10" placeholder="例：すいか" autocomplete="off"></div>
+            <button class="btn coral" id="btn-word" style="flex:none">この言葉で決定！</button>
+          </div>
+          <p class="hint">濁点（゛）・半濁点（゜）は外れて、小さい文字（っ・ゃ等）は大きくなって自動登録されるよ。例：「ずんだもち」→「すんたもち」</p>
+          <p class="err" id="word-err"></p>
+          <p class="hint" id="ready-status"></p>
+          <button class="btn primary" id="btn-start" disabled>⚔️ バトル開始！</button>
+          <div class="rowflex mt">
+            <button class="btn small" id="btn-bot">🤖 CPUを1人追加（1人練習用）</button>
+            <span class="hint">参加者が2人以上＆全員の言葉が決まったら開始できるよ</span>
+          </div>
+        </div>
+
+        <!-- バトル -->
+        <div class="boardcard hidden" id="panel-battle">
+          <div class="boardtitle">⚔️ 50音ボード ⚔️</div>
+          <div class="turnbanner" id="turn-banner">—</div>
+          <div class="board" id="board"></div>
+          <p class="hint center mt" id="battle-hint">自分の番になったら、文字をタップして攻撃！</p>
+        </div>
+
+        <!-- 勝敗 -->
+        <div class="card hidden" id="panel-end">
+          <div class="winner" id="winner-txt"></div>
+          <button class="btn primary big" id="btn-again">🔁 もう一度遊ぶ（全員いっしょに最初から）</button>
+        </div>
+      </div>
+
+      <aside class="col-log">
+        <div class="boardcard logcard">
+          <div class="boardtitle left">📜 バトルログ</div>
+          <div class="log" id="log"><div>まだ何も起きてないよ</div></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* ================= 基本データ ================= */
+var ROWS = [
+  ["あ","い","う","え","お"],
+  ["か","き","く","け","こ"],
+  ["さ","し","す","せ","そ"],
+  ["た","ち","つ","て","と"],
+  ["な","に","ぬ","ね","の"],
+  ["は","ひ","ふ","へ","ほ"],
+  ["ま","み","む","め","も"],
+  ["や","","ゆ","","よ"],
+  ["ら","り","る","れ","ろ"],
+  ["わ","","を","","ん"]
+];
+var BOARD_CHARS = [];
+ROWS.forEach(function(r){ r.forEach(function(c){ if(c) BOARD_CHARS.push(c); }); });
+var COLORS = ["#ff5252","#2f9bff","#ffb400","#22b573","#9b59d0","#ff7fa5"];
+var BOT_WORDS = ["すいか","りんこ","みかん","たいよう","ねこ","いぬ","うみ","そら","かせ","つき","ほし","ゆき","あめ","くも","さくら","もも","ふね","とり","さかな","うさき","かめ","たぬき","きつね","けえき","すし","そは","おちゃ","れもん","はなひ","とけい","かはん","くつ","ほん","えんひつ"];
+var ROOM = "main";   /* 部屋は1つだけ・入室コードなし */
+
+var DAKU = {"が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ","ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ","ゔ":"う"};
+var SMALL = {"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","っ":"つ","ゃ":"や","ゅ":"ゆ","ょ":"よ","ゎ":"わ","ゕ":"か","ゖ":"け"};
+function normalizeWord(raw){
+  var s = (raw||"").replace(/\s/g,"").replace(/ー/g,"");
+  var out = "";
+  for (var i=0;i<s.length;i++){
+    var ch = s[i];
+    if (DAKU[ch]) ch = DAKU[ch];
+    if (SMALL[ch]) ch = SMALL[ch];
+    out += ch;
+  }
+  return out;
+}
+function validateWord(w){
+  if (w.length < 2 || w.length > 7) return "2〜7文字で入力してね（今 "+w.length+" 文字）";
+  for (var i=0;i<w.length;i++){ if (BOARD_CHARS.indexOf(w[i]) < 0) return "「"+w[i]+"」は使えない文字だよ。ひらがなで入力してね"; }
+  return "";
+}
+
+/* ================= 自分の状態 ================= */
+function rid(){ return Math.random().toString(36).slice(2,10); }
+var me = { id: rid(), name:"", room: ROOM, color: 0 };
+var myWord = "";            // 正規化済み（×なし）
+var myPadded = [];          // 7マス（足りない分は ×）
+var myOpenChars = ["","","","","","",""];
+var bots = [];              // {id,name,word,padded,open}
+var joinTs = Date.now();
+
+/* ================= 共有状態 ================= */
+var G = { phase:"lobby", topicText:"", turnId:null, atk:0, used:[], seq:0, lastAttack:null, winnerId:null, round:1, log:[], stamp:0, stampBy:"", room:"", ver:2 };
+var players = {};           // id -> public data
+var processedSeq = 0;
+var VER = 2;
+var stateReceived = false, seedTimer = null, localRound = 0, prevOpenMap = {};
+var preAttackOpen = null;   // 攻撃前のopenスナップショット（攻撃者のみ）
+var resolvingSeq = 0;
+
+/* ================= MQTT ================= */
+var client = null, connected = false, baseTopic = "";
+function setNet(txt, cls){ document.getElementById("net-txt").textContent = txt; document.getElementById("net-dot").className = "dot "+cls; }
+function scheduleSeed(){
+  /* 入室直後に retained な状態が届けばそちらを正とする。届かない場合だけ自分が種をまく（入室した端末が進行中の状態を上書きしないため） */
+  clearTimeout(seedTimer);
+  seedTimer = setTimeout(function(){ if (!stateReceived) publishState(); }, 1500);
+}
+function connectMQTT(){
+  baseTopic = "teremi-aiuebattle/v1/" + me.room;
+  var opts = { clientId: "aiue-"+me.id+"-"+rid(), clean:true, reconnectPeriod:3000, connectTimeout:8000 };
+  try { client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", opts); } catch(e){ fallbackMQTT(); return; }
+  var fell = false;
+  client.on("connect", function(){ connected = true; setNet("みんなとつながってるよ","on");
+    client.subscribe(baseTopic+"/state",{qos:1});
+    client.subscribe(baseTopic+"/player/+",{qos:1});
+    publishPlayer(); scheduleSeed();
+  });
+  client.on("error", function(){ if(!connected && !fell){ fell = true; fallbackMQTT(); } });
+  client.on("close", function(){ if(connected){ connected=false; setNet("再接続中…","wait"); } });
+  client.on("message", onMessage);
+}
+function fallbackMQTT(){
+  try{ if(client){ client.end(true); } }catch(e){}
+  var opts = { clientId: "aiue-"+me.id+"-"+rid(), clean:true, reconnectPeriod:3000, connectTimeout:8000 };
+  client = mqtt.connect("wss://test.mosquitto.org:8081/mqtt", opts);
+  client.on("connect", function(){ connected = true; setNet("みんなとつながってるよ（予備回線）","on");
+    client.subscribe(baseTopic+"/state",{qos:1});
+    client.subscribe(baseTopic+"/player/+",{qos:1});
+    publishPlayer(); scheduleSeed();
+  });
+  client.on("close", function(){ if(connected){ connected=false; setNet("再接続中…","wait"); } });
+  client.on("message", onMessage);
+}
+function pub(topic, obj, retain){
+  if(!client || !connected) return;
+  client.publish(topic, obj===null?"":JSON.stringify(obj), {qos:1, retain:!!retain});
+}
+function publishState(){
+  /* 変更には必ずスタンプ（単調増加の更新時刻）を付け、新しい方を優先するマージにする */
+  G.stamp = Math.max(Date.now(), (G.stamp||0)+1);
+  G.stampBy = me.id; G.room = me.room; G.ver = VER;
+  pub(baseTopic+"/state", G, true);
+  touchUpdated();
+}
+function myPublic(){
+  return { id:me.id, name:me.name, color:me.color, ready:!!myWord, open:myOpenChars, wordLen:myWord.length, ts:Date.now(), joinTs:joinTs, bot:false };
+}
+function publishPlayer(){ pub(baseTopic+"/player/"+me.id, myPublic(), true); }
+function publishBot(b){
+  pub(baseTopic+"/player/"+b.id, { id:b.id, name:b.name, color:b.color, ready:true, open:b.open, wordLen:b.word.length, ts:Date.now(), joinTs:b.joinTs, bot:true }, true);
+}
+function sanitizePlayer(d){
+  if (!d || typeof d.id !== "string" || !d.id) return null;
+  var open = [];
+  for (var i=0;i<7;i++){
+    var v = (Array.isArray(d.open) && typeof d.open[i] === "string" && d.open[i].length === 1 && BOARD_CHARS.indexOf(d.open[i]) >= 0) ? d.open[i] : "";
+    open.push(v);
+  }
+  return {
+    id: d.id.slice(0,40),
+    name: String(d.name||"ななし").slice(0,20),
+    color: (typeof d.color === "number" && d.color >= 0 && d.color < 6) ? Math.floor(d.color) : 0,
+    ready: !!d.ready,
+    open: open,
+    wordLen: (typeof d.wordLen === "number") ? Math.max(0, Math.min(7, Math.floor(d.wordLen))) : 0,
+    ts: (typeof d.ts === "number") ? d.ts : Date.now(),
+    joinTs: (typeof d.joinTs === "number") ? d.joinTs : Date.now(),
+    bot: !!d.bot
+  };
+}
+function sanitizeState(d){
+  if (!d || typeof d !== "object") return null;
+  var used = Array.isArray(d.used) ? d.used.filter(function(c){ return typeof c === "string" && c.length === 1 && BOARD_CHARS.indexOf(c) >= 0; }) : [];
+  var la = null;
+  if (d.lastAttack && typeof d.lastAttack.char === "string" && d.lastAttack.char.length === 1 && BOARD_CHARS.indexOf(d.lastAttack.char) >= 0){
+    var pre = {};
+    if (d.lastAttack.preOpen && typeof d.lastAttack.preOpen === "object"){
+      Object.keys(d.lastAttack.preOpen).slice(0,10).forEach(function(k){
+        var arr = d.lastAttack.preOpen[k];
+        var clean = [];
+        for (var i=0;i<7;i++){ clean.push(Array.isArray(arr) && typeof arr[i] === "string" && arr[i].length === 1 && BOARD_CHARS.indexOf(arr[i]) >= 0 ? arr[i] : ""); }
+        pre[String(k).slice(0,40)] = clean;
+      });
+    }
+    la = { char:d.lastAttack.char, seq:(+d.lastAttack.seq)||0, attackerId:String(d.lastAttack.attackerId||"").slice(0,40), attackerName:String(d.lastAttack.attackerName||"").slice(0,20), preOpen:pre };
+  }
+  return {
+    phase: ["lobby","battle","ended"].indexOf(d.phase) >= 0 ? d.phase : "lobby",
+    topicText: String(d.topicText||"").slice(0,40),
+    turnId: d.turnId ? String(d.turnId).slice(0,40) : null,
+    atk: d.atk === 1 ? 1 : 0,
+    used: used, seq: (+d.seq)||0, lastAttack: la,
+    winnerId: d.winnerId ? String(d.winnerId).slice(0,40) : null,
+    round: (+d.round)||1,
+    stamp: (+d.stamp)||0,
+    stampBy: String(d.stampBy||"").slice(0,40),
+    room: String(d.room||"").slice(0,40),
+    ver: (+d.ver)||0,
+    log: Array.isArray(d.log) ? d.log.slice(-40).map(function(x){ return String(x).slice(0,200); }) : []
+  };
+}
+function onMessage(topic, payload){
+  var txt = payload.toString(); if(!txt) return;
+  var data; try{ data = JSON.parse(txt); }catch(e){ return; }
+  if (topic === baseTopic+"/state"){
+    var clean = sanitizeState(data); if(!clean) return;
+    updateWarn(clean);
+    /* 巻き戻り防止：古いスタンプの状態は捨てる（時計が未来すぎる端末のスタンプは現在時刻に丸める） */
+    var cs = clean.stamp || 0;
+    if (cs > Date.now()+60000) cs = Date.now();
+    if (cs && G.stamp){
+      if (cs < G.stamp) return;
+      if (cs === G.stamp && clean.seq < G.seq) return;
+    }
+    stateReceived = true;
+    var prevSeq = G.seq;
+    G = clean; if (cs) G.stamp = cs;
+    /* ラウンドが進んだら＝誰かが「もう一度遊ぶ」を押した合図。全端末で自分の言葉をリセットして同期する */
+    if (G.round !== localRound){ localRound = G.round; resetLocal(); }
+    tryRestoreWord();
+    if (G.seq !== prevSeq && G.lastAttack) handleAttackLanded();
+    touchUpdated();
+    render();
+  } else if (topic.indexOf(baseTopic+"/player/") === 0){
+    var p = sanitizePlayer(data); if(!p) return;
+    var old = players[p.id];
+    if (old && p.ts < old.ts) return;   /* 古い参加者情報で巻き戻さない */
+    players[p.id] = p;
+    render();
+  }
+}
+
+/* 攻撃が着弾したら、自分の言葉と照合してOPENを公開する（言葉自体は送らない） */
+function handleAttackLanded(){
+  var la = G.lastAttack; if(!la || la.seq <= processedSeq) return;
+  processedSeq = la.seq;
+  var changed = false;
+  if (myWord){
+    for (var i=0;i<myWord.length;i++){ if (myWord[i]===la.char && !myOpenChars[i]){ myOpenChars[i]=la.char; changed=true; } }
+    if (changed) publishPlayer();
+  }
+  bots.forEach(function(b){
+    var bc = false;
+    for (var i=0;i<b.word.length;i++){ if (b.word[i]===la.char && !b.open[i]){ b.open[i]=la.char; bc=true; } }
+    if (bc) publishBot(b);
+  });
+  if (la.attackerId === me.id){
+    preAttackOpen = la.preOpen || {};
+    setTimeout(function(){ resolveAttack(la); }, 1400);
+  }
+}
+function isElim(p){ return p.wordLen>0 && p.open.slice(0,p.wordLen).every(function(x){return !!x;}); }
+function sortedPlayers(){
+  return Object.keys(players).map(function(k){return players[k];})
+    .filter(function(p){ return Date.now()-p.ts < 25000 || p.id===me.id || p.bot; })
+    .sort(function(a,b){ return a.joinTs-b.joinTs; });
+}
+function resolveAttack(la){
+  if (resolvingSeq >= la.seq) return; resolvingSeq = la.seq;
+  var list = sortedPlayers();
+  var hits = [];
+  list.forEach(function(p){
+    var before = (preAttackOpen && preAttackOpen[p.id]) || [];
+    for (var i=0;i<p.wordLen;i++){ if (p.open[i] && !before[i]) { hits.push(p); break; } }
+  });
+  var hitNames = hits.map(function(p){return p.name;});
+  var alive = list.filter(function(p){ return p.ready && !isElim(p); });
+  var logMsg = "⚔️ "+la.attackerName+" の攻撃「"+la.char+"」→ ";
+  logMsg += hits.length ? ("💥 ヒット！ "+hitNames.join("・")) : "スカ… 誰にも当たらなかった";
+  // 勝敗判定
+  if (alive.length === 1){
+    G.winnerId = alive[0].id; G.phase = "ended";
+    logMsg += " ／ 🏆 勝者は "+alive[0].name+"！";
+  } else if (alive.length === 0){
+    G.winnerId = la.attackerId; G.phase = "ended";
+    logMsg += " ／ 🏆 同時脱落！攻撃した "+la.attackerName+" の勝ち！";
+  } else if (hits.length && G.atk === 0){
+    G.atk = 1; logMsg += " ／ 🔥 もう1回攻撃できる！";
+  } else {
+    G.atk = 0;
+    var idx = list.findIndex(function(p){return p.id===G.turnId;});
+    for (var step=1; step<=list.length; step++){
+      var cand = list[(idx+step)%list.length];
+      if (cand.ready && !isElim(cand)){ G.turnId = cand.id; break; }
+    }
+  }
+  G.log = (G.log||[]).concat([logMsg]).slice(-40);
+  publishState(); render();
+}
+
+/* ================= 進行操作 ================= */
+function addLogLocal(msg){ G.log = (G.log||[]).concat([msg]).slice(-40); }
+function doAttack(ch){
+  if (G.phase !== "battle" || G.turnId !== me.id) return;
+  if (G.used.indexOf(ch) >= 0) return;
+  var pre = {};
+  sortedPlayers().forEach(function(p){ pre[p.id] = p.open.slice(); });
+  G.used = G.used.concat([ch]);
+  G.seq = (G.seq||0) + 1;
+  G.lastAttack = { char:ch, seq:G.seq, attackerId:me.id, attackerName:me.name, preOpen:pre };
+  publishState();
+  handleAttackLanded();
+  render();
+}
+function startBattle(){
+  var list = sortedPlayers().filter(function(p){return p.ready;});
+  if (list.length < 2) return;
+  G.phase = "battle"; G.turnId = list[0].id; G.atk = 0; G.used = []; G.winnerId = null;
+  addLogLocal("⚔️ バトル開始！お題は「"+G.topicText+"」 "+list[0].name+" からスタート！");
+  publishState(); render();
+}
+function resetLocal(){
+  /* 自分の端末だけの状態（秘密の言葉・タイル・CPU）をリセットする。言葉そのものは同期されないので各端末で個別に行う */
+  myWord = ""; myPadded = []; myOpenChars = ["","","","","","",""];
+  prevOpenMap = {};
+  var iw = document.getElementById("in-word"); if (iw) iw.value = "";
+  var we = document.getElementById("word-err"); if (we) we.textContent = "";
+  bots.forEach(function(b){ b.word = pickBotWord(); b.open = ["","","","","","",""]; publishBot(b); });
+  publishPlayer();
+}
+function tryRestoreWord(){
+  /* 再読み込み・途中参加でも、自分の端末にだけ残した言葉を復元する（OPEN状況は使用済み文字から再計算できる） */
+  if (myWord || !stateReceived) return;
+  try{
+    var s = JSON.parse(localStorage.getItem("aiue_save") || "null");
+    if (!s || s.round !== G.round || typeof s.word !== "string") return;
+    var w = normalizeWord(s.word);
+    if (validateWord(w)) return;
+    myWord = w; myPadded = [];
+    for (var i=0;i<7;i++) myPadded.push(i < w.length ? w[i] : "×");
+    myOpenChars = ["","","","","","",""];
+    for (var j=0;j<w.length;j++){ if (G.used.indexOf(w[j]) >= 0) myOpenChars[j] = w[j]; }
+    publishPlayer(); render();
+  }catch(e){}
+}
+function playAgain(){
+  /* 誰か1人が押せば、ラウンド番号の前進を合図に全端末が同期して再戦準備に入る */
+  G.phase = "lobby"; G.round = (G.round||1)+1; G.turnId = null; G.atk = 0; G.used = []; G.winnerId = null; G.lastAttack = null;
+  localRound = G.round;
+  resetLocal();
+  addLogLocal("🔁 ラウンド"+G.round+"！言葉を入力し直してね");
+  publishState(); render();
+}
+function pickBotWord(){ return normalizeWord(BOT_WORDS[Math.floor(Math.random()*BOT_WORDS.length)]); }
+
+/* ================= 描画 ================= */
+var $ = function(id){ return document.getElementById(id); };
+function touchUpdated(){
+  var el = document.getElementById("sb-updated"); if (!el) return;
+  var d = new Date(), p = function(n){ return (n<10?"0":"")+n; };
+  el.textContent = "🕒 最終更新 " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+function updateWarn(clean){
+  var el = document.getElementById("warn-banner"); if (!el) return;
+  var msgs = [];
+  if (clean.ver !== VER) msgs.push("⚠️ 違うバージョンのあいうえバトルを開いている人が混ざっているみたい。全員このページを開き直してから遊んでね");
+  if (msgs.length){ el.innerHTML = msgs.map(escapeHtml).join("<br>"); el.classList.remove("hidden"); }
+  else el.classList.add("hidden");
+}
+function render(){
+  if (!me.name) return;
+  $("sb-round").textContent = "🏁 ラウンド " + (G.round||1);
+  $("topic-view").innerHTML = "お題：<span>" + (G.topicText ? escapeHtml(G.topicText) : "（まだ決まってないよ）") + "</span>";
+  if (document.activeElement !== $("in-topic")) $("in-topic").value = G.topicText || "";
+
+  var list = sortedPlayers();
+  // 自分のカラーが先に入った人と被っていたら空き色に変える
+  var myIdx = list.findIndex(function(p){return p.id===me.id;});
+  if (myIdx > 0){
+    var taken = list.slice(0,myIdx).map(function(p){return p.color;});
+    if (taken.indexOf(me.color) >= 0){
+      var free = 0; while (taken.indexOf(free)>=0 && free<6) free++;
+      if (free !== me.color){ me.color = free%6; bots.forEach(function(b){ if(b.color===me.color){ b.color=(me.color+1)%6; publishBot(b);} }); publishPlayer(); }
+    }
+  }
+
+  var inBattle = (G.phase === "battle" || G.phase === "ended");
+  $("panel-lobby").classList.toggle("hidden", inBattle);
+  $("panel-battle").classList.toggle("hidden", !inBattle);
+  $("panel-end").classList.toggle("hidden", G.phase !== "ended");
+  var tpNow = list.find(function(p){return p.id===G.turnId;});
+  $("sb-turn").textContent = G.phase==="battle" ? ("⚔️ "+(tpNow ? tpNow.name+" の番" : "…")) : (G.phase==="ended" ? "🏆 ゲーム終了" : "✏️ 準備中");
+
+  // プレイヤーカード
+  var html = "";
+  list.forEach(function(p){
+    var elim = p.ready && isElim(p);
+    var isTurn = G.phase==="battle" && G.turnId===p.id;
+    var isMe = p.id===me.id;
+    var padded;
+    if (isMe && myPadded.length) padded = myPadded;
+    else { padded = []; for (var i=0;i<7;i++) padded.push(i < p.wordLen ? "？" : "×"); }
+    var tiles = "";
+    var prevOpen = prevOpenMap[p.id] || "";
+    for (var pos=6; pos>=0; pos--){
+      var isX = pos >= p.wordLen;
+      var openCh = !isX ? (p.open[pos] || "") : "";
+      var open = !!openCh;
+      // OPENした文字は「宣言された文字」そのものなので公開情報。未OPENの文字は同期されない。
+      var frontCh, frontCls;
+      if (isX){ frontCh = "×"; frontCls = "front x"; }
+      else if (open){ frontCh = openCh; frontCls = "front"; }
+      else { frontCh = isMe && myPadded.length ? myPadded[pos] : "？"; frontCls = "front mine"; }
+      var showOpen = open || (isMe && myPadded.length);
+      var isNew = open && prevOpen.charAt(pos) !== openCh;
+      tiles += '<div class="tile'+(showOpen?" open":"")+(isNew?" newopen":"")+'">'
+        + (pos===0 ? '<span class="flagpole"></span><span class="flag"></span>' : '')
+        + '<div class="tile-in">'
+        + '<div class="face back" style="border-color:var(--ink)"><span class="head" style="background:'+COLORS[p.color%6]+'"></span><span class="q" style="color:'+COLORS[p.color%6]+'">？</span></div>'
+        + '<div class="face '+frontCls+'"><span class="ch">'+escapeHtml(frontCh)+'</span></div>'
+        + '</div></div>';
+    }
+    prevOpenMap[p.id] = p.open.join("");
+    html += '<div class="pcard'+(isTurn?" turn":"")+(elim?" elim":"")+'">'
+      + '<div class="phead"><span class="pdot" style="background:'+COLORS[p.color%6]+'"></span>'
+      + '<span class="pname">'+escapeHtml(p.name)+(isMe?"（あなた）":"")+(p.bot?" 🤖":"")+'</span>'
+      + (isTurn?'<span class="ptag" style="background:var(--sun)">⚔️ 攻撃中</span>':"")
+      + (elim?'<span class="ptag dead">💀 脱落</span>': (p.ready?'<span class="ptag ready">✅ 言葉OK</span>':'<span class="ptag">✏️ 言葉を考え中…</span>'))
+      + (p.ready && p.wordLen ? '<span class="ptag prog">'+p.open.filter(function(x){return !!x;}).length+'/'+p.wordLen+' OPEN</span>' : '')
+      + '</div><div class="tiles">'+tiles+'</div></div>';
+  });
+  $("players").innerHTML = html || '<p class="hint">参加者を待ってるよ…</p>';
+
+  // ロビー状態
+  var readyCount = list.filter(function(p){return p.ready;}).length;
+  $("ready-status").textContent = "参加者 "+list.length+"人 ／ 言葉OK "+readyCount+"人" + (myWord ? " ／ あなたの言葉：「"+myWord+"」（"+myWord.length+"文字）" : "");
+  $("btn-start").disabled = !(list.length>=2 && readyCount===list.length && list.length===readyCount && !!G.topicText);
+  if (!G.topicText) $("btn-start").textContent = "⚔️ まずお題を決めてね";
+  else if (list.length < 2) $("btn-start").textContent = "⚔️ 2人以上で開始できるよ";
+  else if (readyCount < list.length) $("btn-start").textContent = "⚔️ 全員の言葉が決まったら開始！";
+  else $("btn-start").textContent = "⚔️ バトル開始！";
+
+  // バトル盤
+  if (inBattle){
+    var turnP = list.find(function(p){return p.id===G.turnId;});
+    var banner = $("turn-banner");
+    if (G.phase === "ended"){
+      var w = list.find(function(p){return p.id===G.winnerId;});
+      banner.textContent = "🏆 ゲーム終了！";
+      banner.className = "turnbanner";
+      $("winner-txt").innerHTML = "🏆 勝者は <span style='color:"+COLORS[(w?w.color:0)%6]+"'>"+escapeHtml(w?w.name:"？")+"</span> ！";
+    } else if (turnP){
+      var mine = G.turnId === me.id;
+      banner.textContent = mine ? ("⚔️ あなたの番！ "+(G.atk===1?"🔥 連続攻撃チャンス（2回目）":"文字を選んで攻撃してね")) : ("⏳ "+turnP.name+" の番… "+(G.atk===1?"（2回目の攻撃）":""));
+      banner.className = "turnbanner" + (mine ? " myturn" : "");
+      $("battle-hint").textContent = mine ? "50音ボードの文字をタップ＝攻撃！当たればもう1回！" : turnP.name+" の攻撃を待ってるよ…（自分の言葉に当たったら自動でOPENされるよ）";
+    }
+    var bhtml = "";
+    ROWS.forEach(function(row){
+      bhtml += '<div class="brow">';
+      row.forEach(function(c){
+        if (!c){ bhtml += '<span class="cell" style="visibility:hidden"></span>'; return; }
+        var used = G.used.indexOf(c) >= 0;
+        var canTap = G.phase==="battle" && G.turnId===me.id && !used;
+        var isLast = G.lastAttack && G.lastAttack.char===c;
+        bhtml += '<button class="cell'+(used?" used":"")+(isLast?" hit":"")+'" data-ch="'+c+'" '+(canTap?"":"disabled")+'>'+c+'</button>';
+      });
+      bhtml += '</div>';
+    });
+    $("board").innerHTML = bhtml;
+    Array.prototype.forEach.call(document.querySelectorAll(".cell[data-ch]"), function(el){
+      el.addEventListener("click", function(){ doAttack(el.getAttribute("data-ch")); });
+    });
+  }
+
+  // ログ
+  var logs = G.log || [];
+  $("log").innerHTML = logs.length ? logs.slice().reverse().map(function(l){ return "<div>"+escapeHtml(l)+"</div>"; }).join("") : "<div>まだ何も起きてないよ</div>";
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+/* ハートビート＆古い参加者の掃除 */
+setInterval(function(){ if (connected){ publishPlayer(); bots.forEach(publishBot); } }, 5000);
+setInterval(function(){ render(); }, 8000);
+
+/* ================= イベント ================= */
+$("btn-join").addEventListener("click", function(){
+  var name = $("in-name").value.trim();
+  if (!name){ $("entry-err").textContent = "名前を入れてね"; return; }
+  me.name = name; me.room = ROOM;
+  try{ localStorage.setItem("aiue_name", name); }catch(e){}
+  // カラーは入室タイミングで仮決定（参加順に render で表示、実カラーは空き色）
+  me.color = Math.floor(Math.random()*6);
+  $("scr-entry").classList.add("hidden");
+  $("scr-game").classList.remove("hidden");
+  connectMQTT();
+  render();
+});
+$("btn-topic").addEventListener("click", function(){
+  var t = $("in-topic").value.trim(); if(!t) return;
+  G.topicText = t; addLogLocal("🎯 お題が「"+t+"」に決まった！");
+  publishState(); render();
+});
+$("btn-word").addEventListener("click", function(){
+  var raw = $("in-word").value;
+  var w = normalizeWord(raw);
+  var err = validateWord(w);
+  if (err){ $("word-err").textContent = err; return; }
+  $("word-err").textContent = "";
+  myWord = w; myPadded = [];
+  for (var i=0;i<7;i++) myPadded.push(i < w.length ? w[i] : "×");
+  myOpenChars = ["","","","","","",""];
+  if (raw.replace(/\s/g,"") !== w) $("word-err").textContent = "「"+w+"」として登録したよ（濁点・小さい文字を直したよ）";
+  /* 言葉は自分の端末の中だけに保存（同期チャンネルには絶対に載せない）。再読み込み時の復元用 */
+  try{ localStorage.setItem("aiue_save", JSON.stringify({ round:G.round, word:w })); }catch(e){}
+  publishPlayer(); render();
+});
+$("btn-start").addEventListener("click", startBattle);
+$("btn-again").addEventListener("click", playAgain);
+$("btn-bot").addEventListener("click", function(){
+  var usedColors = sortedPlayers().map(function(p){return p.color;});
+  var c = 0; while (usedColors.indexOf(c)>=0 && c<6) c++;
+  var w = pickBotWord();
+  var b = { id:"bot-"+rid(), name:"CPU"+(bots.length+1), color:c%6, word:w, open:["","","","","","",""], joinTs:Date.now()+bots.length+1 };
+  bots.push(b); publishBot(b); render();
+});
+$("btn-leave").addEventListener("click", function(){
+  try{ pub(baseTopic+"/player/"+me.id, null, true); bots.forEach(function(b){ pub(baseTopic+"/player/"+b.id, null, true); }); if(client) client.end(); }catch(e){}
+  try{ localStorage.removeItem("aiue_save"); }catch(e){}
+  location.reload();
+});
+try{
+  var sn = localStorage.getItem("aiue_name");
+  var qs = new URLSearchParams(location.search);
+  var qn = qs.get("name");
+  if (qn) $("in-name").value = qn.slice(0,12); else if (sn) $("in-name").value = sn;
+}catch(e){}
+</script>
+</body>
+</html>
