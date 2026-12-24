@@ -280,6 +280,7 @@
           <div class="rowflex">
             <div><input type="text" id="in-topic" maxlength="20" placeholder="例：飲みもの、動物、くだもの…" autocomplete="off"></div>
             <button class="btn blue" id="btn-topic" style="flex:none">決定</button>
+            <button class="btn" id="btn-topic-random" style="flex:none;background:var(--sun)">🎲 ランダム</button>
           </div>
           <label class="flabel" for="in-word">✏️ あなたの言葉（2〜7文字・ひらがな）※他の人には見えません</label>
           <div class="rowflex">
@@ -340,6 +341,7 @@ var BOARD_CHARS = [];
 ROWS.forEach(function(r){ r.forEach(function(c){ if(c) BOARD_CHARS.push(c); }); });
 var COLORS = ["#ff5252","#2f9bff","#ffb400","#22b573","#9b59d0","#ff7fa5"];
 var BOT_WORDS = ["すいか","りんこ","みかん","たいよう","ねこ","いぬ","うみ","そら","かせ","つき","ほし","ゆき","あめ","くも","さくら","もも","ふね","とり","さかな","うさき","かめ","たぬき","きつね","けえき","すし","そは","おちゃ","れもん","はなひ","とけい","かはん","くつ","ほん","えんひつ"];
+var TOPICS = ["飲みもの","動物","くだもの","野菜","食べもの","おかし","すしネタ","色","花","鳥","魚","虫","乗りもの","文房具","家具","家電","楽器","スポーツ","天気","自然","海のもの","山のもの","体の一部","服","帽子やくつ","学校にあるもの","台所にあるもの","お風呂にあるもの","公園にあるもの","駅にあるもの","コンビニにあるもの","夏のもの","冬のもの","秋のもの","春のもの","丸いもの","四角いもの","冷たいもの","温かいもの","甘いもの","すっぱいもの","速いもの","大きいもの","小さいもの","かわいいもの","怖いもの","音が出るもの","光るもの"];
 var ROOM = "main";   /* 部屋は1つだけ・入室コードなし */
 
 var DAKU = {"が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ","ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ","ゔ":"う"};
@@ -771,6 +773,13 @@ $("btn-join").addEventListener("click", function(){
 $("btn-topic").addEventListener("click", function(){
   var t = $("in-topic").value.trim(); if(!t) return;
   G.topicText = t; addLogLocal("🎯 お題が「"+t+"」に決まった！");
+  publishState(); render();
+});
+$("btn-topic-random").addEventListener("click", function(){
+  var t = TOPICS[Math.floor(Math.random()*TOPICS.length)];
+  if (TOPICS.length > 1){ while (t === G.topicText) t = TOPICS[Math.floor(Math.random()*TOPICS.length)]; }
+  $("in-topic").value = t;
+  G.topicText = t; addLogLocal("🎲 ランダムでお題が「"+t+"」に決まった！");
   publishState(); render();
 });
 $("btn-word").addEventListener("click", function(){
