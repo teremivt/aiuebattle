@@ -117,7 +117,7 @@
   .ptag.dead{background:var(--coral);color:#fff}
   .ptag.prog{background:#fff3c4}
   .tiles{display:flex;flex-direction:row-reverse;gap:.32cqw;justify-content:flex-start}
-  .tile{width:3.05cqw;height:4.35cqw;perspective:300px;flex:none}
+  .tile{width:2.62cqw;height:3.75cqw;perspective:300px;flex:none}
   .tile-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .45s ease}
   .tile.open .tile-in{transform:rotateY(180deg)}
   .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:.25cqw solid var(--line);border-radius:.8cqw;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden}
@@ -125,14 +125,13 @@
   .face.back .head{margin-top:.35cqw;width:1.45cqw;height:1.45cqw;border-radius:50%;border:.25cqw solid var(--line)}
   .face.back .q{font-weight:800;font-size:1.3cqw;line-height:1;margin-top:.15cqw}
   .face.front{transform:rotateY(180deg);background:#fff}
-  .face.front .ch{font-size:1.95cqw;font-weight:800;line-height:1.25;margin-top:.6cqw}
+  .face.front .ch{font-size:1.68cqw;font-weight:800;line-height:1.25;margin-top:.5cqw}
   .face.front.x{background:#e8ecf5}
   .face.front.x .ch{color:#8b96b5;font-size:1.6cqw}
   .face.mine{background:#fffbe8}
   .flag{position:absolute;top:-.55cqw;right:-.3cqw;width:0;height:0;border-left:.85cqw solid var(--coral);border-top:.4cqw solid transparent;border-bottom:.4cqw solid transparent;z-index:2}
   .flagpole{position:absolute;top:-.6cqw;right:.45cqw;width:.25cqw;height:1.05cqw;background:var(--line);z-index:2;border-radius:2px}
-  @keyframes tilepop{0%{transform:scale(1)}35%{transform:scale(1.22)}100%{transform:scale(1)}}
-  .tile.newopen{animation:tilepop .5s ease}
+  .face.front.hitface{background:#ffe9a8}
 
   /* board */
   .turnbanner{text-align:center;font-weight:800;font-size:1.45cqw;margin:.3cqw 0 .7cqw;padding:.45cqw;border-radius:1.1cqw;border:.25cqw dashed var(--line);background:#fff;min-height:3.9cqw;display:flex;align-items:center;justify-content:center}
@@ -185,21 +184,22 @@
     .topicbig{font-size:20px;border-width:3px;padding:8px}
     .pcard{border-width:3px}
     .pname{font-size:16px}.ptag{font-size:11px}
-    .tile{width:40px;height:57px}
-    .face.front .ch{font-size:23px}
+    .tile{width:34px;height:49px}
+    .face.front .ch{font-size:20px}
     .face.back .head{width:18px;height:18px}
     .face.back .q{font-size:15px}
     .boardcard{border-width:3px;padding:14px}
     .boardtitle{font-size:17px}
     .turnbanner{font-size:15.5px;min-height:52px}
-    .cell{width:52px;height:52px;font-size:22px;border-width:3px}
+    .board{gap:4px}
+    .brow{gap:4px}
+    .cell{width:29px;height:29px;font-size:16px;border-width:2.5px;border-radius:7px}
     .log{font-size:13.5px;max-height:220px;flex:none}
     .winner{font-size:26px}
     .warnbanner{font-size:13.5px}
   }
   @media (prefers-reduced-motion: reduce){
     .tile-in{transition:none}
-    .tile.newopen{animation:none}
     .btn:active,.cell:active{transform:none}
   }
 </style>
@@ -221,8 +221,8 @@
       <div class="card howto">
         <h2>📖 遊び方</h2>
         <ol>
-          <li>🎯 お題を決めて、お題に合った <b>2〜7文字</b> のひらがなの言葉をこっそり入力！</li>
-          <li>✏️ 濁点は書かない（が→か）、小さい文字は大きく（っ→つ）。自動で直るよ。足りない分は × になるよ</li>
+          <li>🎯 お題を決めて、お題に合った <b>2〜8文字</b> のひらがなの言葉をこっそり入力！</li>
+          <li>✏️ 濁点は書かない（が→か）、小さい文字は大きく（っ→つ）。自動で直るよ。伸ばし棒「ー」はそのまま使えるよ。足りない分は × になるよ</li>
           <li>⚔️ 自分の番になったら、50音ボードから1文字を選んで攻撃！</li>
           <li>🔄 その文字を持っている人は <b>全員</b>（自分も！＝自爆あり）その文字がOPENされるよ</li>
           <li>🔥 誰かをOPENできたら、もう1回だけ攻撃できる！（1番に最大2回）</li>
@@ -261,7 +261,7 @@
       <span class="pill"><span class="dot wait" id="net-dot"></span><span id="net-txt">接続中…</span></span>
       <span class="pill" id="sb-round"></span>
       <span class="pill" id="sb-turn">✏️ 準備中</span>
-      <span class="pill" id="sb-updated">🕒 最終更新 --:--:--</span>
+      <span class="pill">最終更新：12月27日 1:52</span>
       <span class="spacer"></span>
       <button class="btn small" id="btn-leave">退室する</button>
     </div>
@@ -282,12 +282,12 @@
             <button class="btn blue" id="btn-topic" style="flex:none">決定</button>
             <button class="btn" id="btn-topic-random" style="flex:none;background:var(--sun)">🎲 ランダム</button>
           </div>
-          <label class="flabel" for="in-word">✏️ あなたの言葉（2〜7文字・ひらがな）※他の人には見えません</label>
+          <label class="flabel" for="in-word">✏️ あなたの言葉（2〜8文字・ひらがな）※他の人には見えません</label>
           <div class="rowflex">
-            <div><input type="text" id="in-word" maxlength="10" placeholder="例：すいか" autocomplete="off"></div>
+            <div><input type="text" id="in-word" maxlength="12" placeholder="例：すいか" autocomplete="off"></div>
             <button class="btn coral" id="btn-word" style="flex:none">この言葉で決定！</button>
           </div>
-          <p class="hint">濁点（゛）・半濁点（゜）は外れて、小さい文字（っ・ゃ等）は大きくなって自動登録されるよ。例：「ずんだもち」→「すんたもち」</p>
+          <p class="hint">濁点（゛）・半濁点（゜）は外れて、小さい文字（っ・ゃ等）は大きくなって自動登録されるよ。例：「ずんだもち」→「すんたもち」。伸ばし棒「ー」はそのまま使えるよ（例：「らーめん」）</p>
           <p class="err" id="word-err"></p>
           <p class="hint" id="ready-status"></p>
           <button class="btn primary" id="btn-start" disabled>⚔️ バトル開始！</button>
@@ -335,19 +335,28 @@ var ROWS = [
   ["ま","み","む","め","も"],
   ["や","","ゆ","","よ"],
   ["ら","り","る","れ","ろ"],
-  ["わ","","を","","ん"]
+  ["わ","","を","","ん"],
+  ["","","ー","",""]
 ];
 var BOARD_CHARS = [];
 ROWS.forEach(function(r){ r.forEach(function(c){ if(c) BOARD_CHARS.push(c); }); });
+/* 横向き表示用：段（あ段・い段…）を行にし、行（あ行・か行…）を右→左に並べる。
+   一番右の列が あ・い・う・え・お になる */
+var DISPLAY_ROWS = [];
+for (var dan=0; dan<5; dan++){
+  var drow = [];
+  for (var gyou=ROWS.length-1; gyou>=0; gyou--){ drow.push(ROWS[gyou][dan] || ""); }
+  DISPLAY_ROWS.push(drow);
+}
 var COLORS = ["#ff5252","#2f9bff","#ffb400","#22b573","#9b59d0","#ff7fa5"];
-var BOT_WORDS = ["すいか","りんこ","みかん","たいよう","ねこ","いぬ","うみ","そら","かせ","つき","ほし","ゆき","あめ","くも","さくら","もも","ふね","とり","さかな","うさき","かめ","たぬき","きつね","けえき","すし","そは","おちゃ","れもん","はなひ","とけい","かはん","くつ","ほん","えんひつ"];
+var BOT_WORDS = ["すいか","りんこ","みかん","たいよう","ねこ","いぬ","うみ","そら","かせ","つき","ほし","ゆき","あめ","くも","さくら","もも","ふね","とり","さかな","うさき","かめ","たぬき","きつね","けえき","すし","そは","おちゃ","れもん","はなひ","とけい","かはん","くつ","ほん","えんひつ","らーめん","こーひー","けーき","かれー","ちーす"];
 var TOPICS = ["飲みもの","動物","くだもの","野菜","食べもの","おかし","すしネタ","色","花","鳥","魚","虫","乗りもの","文房具","家具","家電","楽器","スポーツ","天気","自然","海のもの","山のもの","体の一部","服","帽子やくつ","学校にあるもの","台所にあるもの","お風呂にあるもの","公園にあるもの","駅にあるもの","コンビニにあるもの","夏のもの","冬のもの","秋のもの","春のもの","丸いもの","四角いもの","冷たいもの","温かいもの","甘いもの","すっぱいもの","速いもの","大きいもの","小さいもの","かわいいもの","怖いもの","音が出るもの","光るもの"];
 var ROOM = "main";   /* 部屋は1つだけ・入室コードなし */
 
 var DAKU = {"が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ","ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ","ゔ":"う"};
 var SMALL = {"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","っ":"つ","ゃ":"や","ゅ":"ゆ","ょ":"よ","ゎ":"わ","ゕ":"か","ゖ":"け"};
 function normalizeWord(raw){
-  var s = (raw||"").replace(/\s/g,"").replace(/ー/g,"");
+  var s = (raw||"").replace(/\s/g,"");
   var out = "";
   for (var i=0;i<s.length;i++){
     var ch = s[i];
@@ -358,17 +367,26 @@ function normalizeWord(raw){
   return out;
 }
 function validateWord(w){
-  if (w.length < 2 || w.length > 7) return "2〜7文字で入力してね（今 "+w.length+" 文字）";
+  if (w.length < 2 || w.length > 8) return "2〜8文字で入力してね（今 "+w.length+" 文字）";
   for (var i=0;i<w.length;i++){ if (BOARD_CHARS.indexOf(w[i]) < 0) return "「"+w[i]+"」は使えない文字だよ。ひらがなで入力してね"; }
   return "";
 }
 
 /* ================= 自分の状態 ================= */
 function rid(){ return Math.random().toString(36).slice(2,10); }
-var me = { id: rid(), name:"", room: ROOM, color: 0 };
+function persistentId(){
+  try{
+    var v = localStorage.getItem("aiue_pid");
+    if (v && v.length >= 4) return v.slice(0,40);
+    v = rid()+rid();
+    localStorage.setItem("aiue_pid", v);
+    return v;
+  }catch(e){ return rid(); }
+}
+var me = { id: persistentId(), name:"", room: ROOM, color: 0 };
 var myWord = "";            // 正規化済み（×なし）
-var myPadded = [];          // 7マス（足りない分は ×）
-var myOpenChars = ["","","","","","",""];
+var myPadded = [];          // 8マス（足りない分は ×）
+var myOpenChars = ["","","","","","","",""];
 var bots = [];              // {id,name,word,padded,open}
 var joinTs = Date.now();
 
@@ -385,9 +403,11 @@ var resolvingSeq = 0;
 var client = null, connected = false, baseTopic = "";
 function setNet(txt, cls){ document.getElementById("net-txt").textContent = txt; document.getElementById("net-dot").className = "dot "+cls; }
 function scheduleSeed(){
-  /* 入室直後に retained な状態が届けばそちらを正とする。届かない場合だけ自分が種をまく（入室した端末が進行中の状態を上書きしないため） */
+  /* 入室直後は retained な状態が届くのを待つだけにする。
+     空の初期状態を publish すると、進行中のお題・状態を新しいスタンプで上書きして消してしまうため、
+     ここでは絶対に publishState しない。届かなかった場合だけ、自分の初期状態を正として採用する（publish はしない）。 */
   clearTimeout(seedTimer);
-  seedTimer = setTimeout(function(){ if (!stateReceived) publishState(); }, 1500);
+  seedTimer = setTimeout(function(){ if (!stateReceived) stateReceived = true; }, 2500);
 }
 function connectMQTT(){
   baseTopic = "teremi-aiuebattle/v1/" + me.room;
@@ -420,11 +440,11 @@ function pub(topic, obj, retain){
   client.publish(topic, obj===null?"":JSON.stringify(obj), {qos:1, retain:!!retain});
 }
 function publishState(){
+  if (!stateReceived) return;   /* 既存の状態を受け取る前に、空の初期状態で上書きしない */
   /* 変更には必ずスタンプ（単調増加の更新時刻）を付け、新しい方を優先するマージにする */
   G.stamp = Math.max(Date.now(), (G.stamp||0)+1);
   G.stampBy = me.id; G.room = me.room; G.ver = VER;
   pub(baseTopic+"/state", G, true);
-  touchUpdated();
 }
 function myPublic(){
   return { id:me.id, name:me.name, color:me.color, ready:!!myWord, open:myOpenChars, wordLen:myWord.length, ts:Date.now(), joinTs:joinTs, bot:false };
@@ -436,7 +456,7 @@ function publishBot(b){
 function sanitizePlayer(d){
   if (!d || typeof d.id !== "string" || !d.id) return null;
   var open = [];
-  for (var i=0;i<7;i++){
+  for (var i=0;i<8;i++){
     var v = (Array.isArray(d.open) && typeof d.open[i] === "string" && d.open[i].length === 1 && BOARD_CHARS.indexOf(d.open[i]) >= 0) ? d.open[i] : "";
     open.push(v);
   }
@@ -446,7 +466,7 @@ function sanitizePlayer(d){
     color: (typeof d.color === "number" && d.color >= 0 && d.color < 6) ? Math.floor(d.color) : 0,
     ready: !!d.ready,
     open: open,
-    wordLen: (typeof d.wordLen === "number") ? Math.max(0, Math.min(7, Math.floor(d.wordLen))) : 0,
+    wordLen: (typeof d.wordLen === "number") ? Math.max(0, Math.min(8, Math.floor(d.wordLen))) : 0,
     ts: (typeof d.ts === "number") ? d.ts : Date.now(),
     joinTs: (typeof d.joinTs === "number") ? d.joinTs : Date.now(),
     bot: !!d.bot
@@ -462,7 +482,7 @@ function sanitizeState(d){
       Object.keys(d.lastAttack.preOpen).slice(0,10).forEach(function(k){
         var arr = d.lastAttack.preOpen[k];
         var clean = [];
-        for (var i=0;i<7;i++){ clean.push(Array.isArray(arr) && typeof arr[i] === "string" && arr[i].length === 1 && BOARD_CHARS.indexOf(arr[i]) >= 0 ? arr[i] : ""); }
+        for (var i=0;i<8;i++){ clean.push(Array.isArray(arr) && typeof arr[i] === "string" && arr[i].length === 1 && BOARD_CHARS.indexOf(arr[i]) >= 0 ? arr[i] : ""); }
         pre[String(k).slice(0,40)] = clean;
       });
     }
@@ -503,12 +523,20 @@ function onMessage(topic, payload){
     if (G.round !== localRound){ localRound = G.round; resetLocal(); }
     tryRestoreWord();
     if (G.seq !== prevSeq && G.lastAttack) handleAttackLanded();
-    touchUpdated();
     render();
   } else if (topic.indexOf(baseTopic+"/player/") === 0){
     var p = sanitizePlayer(data); if(!p) return;
     var old = players[p.id];
     if (old && p.ts < old.ts) return;   /* 古い参加者情報で巻き戻さない */
+    /* 同じ名前の別IDは同じ人の入り直しとみなし、古い方を消す（重複登録しない） */
+    if (!p.bot){
+      Object.keys(players).forEach(function(k){
+        if (k !== p.id && !players[k].bot && players[k].name === p.name){
+          delete players[k];
+          try{ pub(baseTopic+"/player/"+k, null, true); }catch(e){}
+        }
+      });
+    }
     players[p.id] = p;
     render();
   }
@@ -535,9 +563,17 @@ function handleAttackLanded(){
 }
 function isElim(p){ return p.wordLen>0 && p.open.slice(0,p.wordLen).every(function(x){return !!x;}); }
 function sortedPlayers(){
-  return Object.keys(players).map(function(k){return players[k];})
-    .filter(function(p){ return Date.now()-p.ts < 25000 || p.id===me.id || p.bot; })
-    .sort(function(a,b){ return a.joinTs-b.joinTs; });
+  var arr = Object.keys(players).map(function(k){return players[k];})
+    .filter(function(p){ return Date.now()-p.ts < 25000 || p.id===me.id || p.bot; });
+  /* 同じ人は1人だけ：同名（ボット以外）は、自分本人＞新しいts の順で1件だけ残す */
+  var byName = {};
+  arr.forEach(function(p){
+    if (p.bot) return;
+    var cur = byName[p.name];
+    if (!cur || p.id===me.id || (cur.id!==me.id && p.ts > cur.ts)) byName[p.name] = p;
+  });
+  arr = arr.filter(function(p){ return p.bot || byName[p.name] === p; });
+  return arr.sort(function(a,b){ return a.joinTs-b.joinTs; });
 }
 function resolveAttack(la){
   if (resolvingSeq >= la.seq) return; resolvingSeq = la.seq;
@@ -595,11 +631,11 @@ function startBattle(){
 }
 function resetLocal(){
   /* 自分の端末だけの状態（秘密の言葉・タイル・CPU）をリセットする。言葉そのものは同期されないので各端末で個別に行う */
-  myWord = ""; myPadded = []; myOpenChars = ["","","","","","",""];
+  myWord = ""; myPadded = []; myOpenChars = ["","","","","","","",""];
   prevOpenMap = {};
   var iw = document.getElementById("in-word"); if (iw) iw.value = "";
   var we = document.getElementById("word-err"); if (we) we.textContent = "";
-  bots.forEach(function(b){ b.word = pickBotWord(); b.open = ["","","","","","",""]; publishBot(b); });
+  bots.forEach(function(b){ b.word = pickBotWord(); b.open = ["","","","","","","",""]; publishBot(b); });
   publishPlayer();
 }
 function tryRestoreWord(){
@@ -611,8 +647,8 @@ function tryRestoreWord(){
     var w = normalizeWord(s.word);
     if (validateWord(w)) return;
     myWord = w; myPadded = [];
-    for (var i=0;i<7;i++) myPadded.push(i < w.length ? w[i] : "×");
-    myOpenChars = ["","","","","","",""];
+    for (var i=0;i<8;i++) myPadded.push(i < w.length ? w[i] : "×");
+    myOpenChars = ["","","","","","","",""];
     for (var j=0;j<w.length;j++){ if (G.used.indexOf(w[j]) >= 0) myOpenChars[j] = w[j]; }
     publishPlayer(); render();
   }catch(e){}
@@ -629,11 +665,6 @@ function pickBotWord(){ return normalizeWord(BOT_WORDS[Math.floor(Math.random()*
 
 /* ================= 描画 ================= */
 var $ = function(id){ return document.getElementById(id); };
-function touchUpdated(){
-  var el = document.getElementById("sb-updated"); if (!el) return;
-  var d = new Date(), p = function(n){ return (n<10?"0":"")+n; };
-  el.textContent = "🕒 最終更新 " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
-}
 function updateWarn(clean){
   var el = document.getElementById("warn-banner"); if (!el) return;
   var msgs = [];
@@ -673,34 +704,30 @@ function render(){
     var isMe = p.id===me.id;
     var padded;
     if (isMe && myPadded.length) padded = myPadded;
-    else { padded = []; for (var i=0;i<7;i++) padded.push(i < p.wordLen ? "？" : "×"); }
+    else { padded = []; for (var i=0;i<8;i++) padded.push(i < p.wordLen ? "？" : "×"); }
     var tiles = "";
-    var prevOpen = prevOpenMap[p.id] || "";
-    for (var pos=6; pos>=0; pos--){
+    for (var pos=7; pos>=0; pos--){
       var isX = pos >= p.wordLen;
       var openCh = !isX ? (p.open[pos] || "") : "";
       var open = !!openCh;
       // OPENした文字は「宣言された文字」そのものなので公開情報。未OPENの文字は同期されない。
       var frontCh, frontCls;
       if (isX){ frontCh = "×"; frontCls = "front x"; }
-      else if (open){ frontCh = openCh; frontCls = "front"; }
+      else if (open){ frontCh = openCh; frontCls = "front hitface"; }
       else { frontCh = isMe && myPadded.length ? myPadded[pos] : "？"; frontCls = "front mine"; }
       var showOpen = open || (isMe && myPadded.length);
-      var isNew = open && prevOpen.charAt(pos) !== openCh;
-      tiles += '<div class="tile'+(showOpen?" open":"")+(isNew?" newopen":"")+'">'
+      tiles += '<div class="tile'+(showOpen?" open":"")+'">'
         + (pos===0 ? '<span class="flagpole"></span><span class="flag"></span>' : '')
         + '<div class="tile-in">'
         + '<div class="face back" style="border-color:var(--ink)"><span class="head" style="background:'+COLORS[p.color%6]+'"></span><span class="q" style="color:'+COLORS[p.color%6]+'">？</span></div>'
         + '<div class="face '+frontCls+'"><span class="ch">'+escapeHtml(frontCh)+'</span></div>'
         + '</div></div>';
     }
-    prevOpenMap[p.id] = p.open.join("");
     html += '<div class="pcard'+(isTurn?" turn":"")+(elim?" elim":"")+'">'
       + '<div class="phead"><span class="pdot" style="background:'+COLORS[p.color%6]+'"></span>'
       + '<span class="pname">'+escapeHtml(p.name)+(isMe?"（あなた）":"")+(p.bot?" 🤖":"")+'</span>'
       + (isTurn?'<span class="ptag" style="background:var(--sun)">⚔️ 攻撃中</span>':"")
       + (elim?'<span class="ptag dead">💀 脱落</span>': (p.ready?'<span class="ptag ready">✅ 言葉OK</span>':'<span class="ptag">✏️ 言葉を考え中…</span>'))
-      + (p.ready && p.wordLen ? '<span class="ptag prog">'+p.open.filter(function(x){return !!x;}).length+'/'+p.wordLen+' OPEN</span>' : '')
       + '</div><div class="tiles">'+tiles+'</div></div>';
   });
   $("players").innerHTML = html || '<p class="hint">参加者を待ってるよ…</p>';
@@ -730,7 +757,7 @@ function render(){
       $("battle-hint").textContent = mine ? "50音ボードの文字をタップ＝攻撃！当たればもう1回！" : turnP.name+" の攻撃を待ってるよ…（自分の言葉に当たったら自動でOPENされるよ）";
     }
     var bhtml = "";
-    ROWS.forEach(function(row){
+    DISPLAY_ROWS.forEach(function(row){
       bhtml += '<div class="brow">';
       row.forEach(function(c){
         if (!c){ bhtml += '<span class="cell" style="visibility:hidden"></span>'; return; }
@@ -789,8 +816,8 @@ $("btn-word").addEventListener("click", function(){
   if (err){ $("word-err").textContent = err; return; }
   $("word-err").textContent = "";
   myWord = w; myPadded = [];
-  for (var i=0;i<7;i++) myPadded.push(i < w.length ? w[i] : "×");
-  myOpenChars = ["","","","","","",""];
+  for (var i=0;i<8;i++) myPadded.push(i < w.length ? w[i] : "×");
+  myOpenChars = ["","","","","","","",""];
   if (raw.replace(/\s/g,"") !== w) $("word-err").textContent = "「"+w+"」として登録したよ（濁点・小さい文字を直したよ）";
   /* 言葉は自分の端末の中だけに保存（同期チャンネルには絶対に載せない）。再読み込み時の復元用 */
   try{ localStorage.setItem("aiue_save", JSON.stringify({ round:G.round, word:w })); }catch(e){}
@@ -802,7 +829,7 @@ $("btn-bot").addEventListener("click", function(){
   var usedColors = sortedPlayers().map(function(p){return p.color;});
   var c = 0; while (usedColors.indexOf(c)>=0 && c<6) c++;
   var w = pickBotWord();
-  var b = { id:"bot-"+rid(), name:"CPU"+(bots.length+1), color:c%6, word:w, open:["","","","","","",""], joinTs:Date.now()+bots.length+1 };
+  var b = { id:"bot-"+rid(), name:"CPU"+(bots.length+1), color:c%6, word:w, open:["","","","","","","",""], joinTs:Date.now()+bots.length+1 };
   bots.push(b); publishBot(b); render();
 });
 $("btn-leave").addEventListener("click", function(){
