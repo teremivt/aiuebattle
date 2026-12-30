@@ -147,6 +147,12 @@
   .cell.hit{background:#ffe9a8}
   #ready-status{display:block;min-height:1.8cqw}
   .winner{text-align:center;font-size:2.6cqw;font-weight:800;padding:.8cqw .4cqw;min-height:5cqw;display:flex;align-items:center;justify-content:center}
+  .reveal-title{text-align:center;font-weight:800;font-size:1.5cqw;margin:.4cqw 0 .7cqw}
+  .reveal-list{display:flex;flex-direction:column;gap:.6cqw;margin-bottom:.9cqw}
+  .reveal-row{display:flex;align-items:center;gap:.7cqw;background:#fff;border:.25cqw solid var(--line);border-radius:1.1cqw;padding:.55cqw .8cqw;flex-wrap:wrap}
+  .reveal-row .pname{font-size:1.3cqw}
+  .reveal-word{font-weight:800;font-size:1.9cqw;letter-spacing:.12em;margin-left:auto;background:#fffbe8;border:.22cqw solid var(--line);border-radius:.8cqw;padding:.15cqw .7cqw}
+  .reveal-wait{font-weight:700;font-size:1.05cqw;color:#5a6a94;margin-left:auto}
 
   /* log */
   .logcard{flex:1;min-height:0}
@@ -196,6 +202,10 @@
     .cell{width:29px;height:29px;font-size:16px;border-width:2.5px;border-radius:7px}
     .log{font-size:13.5px;max-height:220px;flex:none}
     .winner{font-size:26px}
+    .reveal-title{font-size:17px}
+    .reveal-word{font-size:20px}
+    .reveal-row .pname{font-size:15px}
+    .reveal-wait{font-size:12.5px}
     .warnbanner{font-size:13.5px}
   }
   @media (prefers-reduced-motion: reduce){
@@ -261,7 +271,7 @@
       <span class="pill"><span class="dot wait" id="net-dot"></span><span id="net-txt">接続中…</span></span>
       <span class="pill" id="sb-round"></span>
       <span class="pill" id="sb-turn">✏️ 準備中</span>
-      <span class="pill">最終更新：12月27日 1:52</span>
+      <span class="pill">最終更新：12月30日 9:37</span>
       <span class="spacer"></span>
       <button class="btn small" id="btn-leave">退室する</button>
     </div>
@@ -305,9 +315,11 @@
           <p class="hint center mt" id="battle-hint">自分の番になったら、文字をタップして攻撃！</p>
         </div>
 
-        <!-- 勝敗 -->
+        <!-- 勝敗・全見せ -->
         <div class="card hidden" id="panel-end">
           <div class="winner" id="winner-txt"></div>
+          <div class="reveal-title">👀 みんなの言葉　ぜんぶ公開！</div>
+          <div class="reveal-list" id="reveal-list"></div>
           <button class="btn primary big" id="btn-again">🔁 もう一度遊ぶ（全員いっしょに最初から）</button>
         </div>
       </div>
@@ -375,20 +387,36 @@ function validateWord(w){
 /* ================= 自分の状態 ================= */
 function rid(){ return Math.random().toString(36).slice(2,10); }
 function persistentId(){
-  try{
-    var v = localStorage.getItem("aiue_pid");
-    if (v && v.length >= 4) return v.slice(0,40);
-    v = rid()+rid();
-    localStorage.setItem("aiue_pid", v);
-    return v;
-  }catch(e){ return rid(); }
+  /* 端末に保持した識別子を最優先で再利用する（localStorage→sessionStorage の順に探し、両方に保存し直す）。
+     リロード・再入室しても同じIDで前の席に復帰し、新しいプレイヤーとして増殖しないため */
+  var v = null;
+  try{ v = localStorage.getItem("aiue_pid"); }catch(e){}
+  if (!v){ try{ v = sessionStorage.getItem("aiue_pid"); }catch(e){} }
+  if (v && v.length >= 4){
+    try{ localStorage.setItem("aiue_pid", v); }catch(e){}
+    try{ sessionStorage.setItem("aiue_pid", v); }catch(e){}
+    return v.slice(0,40);
+  }
+  v = rid()+rid();
+  try{ localStorage.setItem("aiue_pid", v); }catch(e){}
+  try{ sessionStorage.setItem("aiue_pid", v); }catch(e){}
+  return v;
 }
 var me = { id: persistentId(), name:"", room: ROOM, color: 0 };
 var myWord = "";            // 正規化済み（×なし）
 var myPadded = [];          // 8マス（足りない分は ×）
 var myOpenChars = ["","","","","","","",""];
 var bots = [];              // {id,name,word,padded,open}
-var joinTs = Date.now();
+/* 入室時刻（並び順＝席順）もタブ内に保持し、リロードしても同じ席に戻る */
+var joinTs = (function(){
+  try{
+    var j = parseInt(sessionStorage.getItem("aiue_joints")||"", 10);
+    if (j > 0) return j;
+    var n = Date.now();
+    sessionStorage.setItem("aiue_joints", String(n));
+    return n;
+  }catch(e){ return Date.now(); }
+})();
 
 /* ================= 共有状態 ================= */
 var G = { phase:"lobby", topicText:"", turnId:null, atk:0, used:[], seq:0, lastAttack:null, winnerId:null, round:1, log:[], stamp:0, stampBy:"", room:"", ver:2 };
@@ -398,6 +426,10 @@ var VER = 2;
 var stateReceived = false, seedTimer = null, localRound = 0, prevOpenMap = {};
 var preAttackOpen = null;   // 攻撃前のopenスナップショット（攻撃者のみ）
 var resolvingSeq = 0;
+var revealedRound = 0;      // 終了時に自分の言葉を全見せ公開済みのラウンド
+var sawRetainedSelf = false; // 入室前に自分の参加者情報が残っていた＝自分はこの部屋の続きから来た
+var returningSession = false; // 同じタブで入室済み（リロード等）かどうか
+var roomCheckTimer = null;
 
 /* ================= MQTT ================= */
 var client = null, connected = false, baseTopic = "";
@@ -409,9 +441,47 @@ function scheduleSeed(){
   clearTimeout(seedTimer);
   seedTimer = setTimeout(function(){ if (!stateReceived) stateReceived = true; }, 2500);
 }
+function freshState(){
+  return { phase:"lobby", topicText:"", turnId:null, atk:0, used:[], seq:0, lastAttack:null, winnerId:null, round:1, log:[], stamp:0, stampBy:"", room:me.room, ver:VER };
+}
+/* 部屋を壊す：共有状態を初期状態に戻し、残っていた参加者・CPUの登録も消す */
+function destroyRoom(){
+  Object.keys(players).forEach(function(k){
+    if (k !== me.id){ try{ pub(baseTopic+"/player/"+k, null, true); }catch(e){} delete players[k]; }
+  });
+  bots = [];
+  G = freshState();
+  localRound = G.round; processedSeq = 0; resolvingSeq = 0; preAttackOpen = null;
+  try{ localStorage.removeItem("aiue_save"); }catch(e){}
+  resetLocal();
+  publishState();
+  render();
+}
+/* 入室直後のチェック：自分以外に誰もいない部屋＝全員いなくなって放置された部屋なので、壊して初期状態から始める。
+   ただし自分がリロード等で戻ってきただけの場合は壊さない（自分の席・ゲームを守る）。
+   予約は「接続時」ではなく「入室完了時」に行う（名前入力に時間がかかると接続時の予約では
+   チェックが発火する前に me.name 未設定で終わってしまい、二度と走らなくなるため）。
+   接続・状態受信がまだ済んでいない場合は、諦めずに少し待って再実行する */
+var roomCheckRetries = 0;
+function scheduleRoomCheck(){
+  clearTimeout(roomCheckTimer);
+  roomCheckTimer = setTimeout(function(){
+    if (!me.name) return;   /* まだ入室していない。この場合は入室完了時に join 側で再予約される */
+    if ((!connected || !stateReceived) && roomCheckRetries < 10){
+      roomCheckRetries++;
+      scheduleRoomCheck();
+      return;
+    }
+    if (!connected || !stateReceived) return;
+    if (returningSession || sawRetainedSelf) return;
+    var others = sortedPlayers().filter(function(p){ return p.id !== me.id && !p.bot; });
+    if (others.length === 0) destroyRoom();
+  }, 4200);
+}
 function connectMQTT(){
   baseTopic = "teremi-aiuebattle/v1/" + me.room;
-  var opts = { clientId: "aiue-"+me.id+"-"+rid(), clean:true, reconnectPeriod:3000, connectTimeout:8000 };
+  var opts = { clientId: "aiue-"+me.id+"-"+rid(), clean:true, reconnectPeriod:3000, connectTimeout:8000,
+    will: { topic: baseTopic+"/player/"+me.id, payload:"", qos:1, retain:true } };  /* 接続が切れたら自分の参加者登録を自動で消す（幽霊参加者を残さない） */
   try { client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", opts); } catch(e){ fallbackMQTT(); return; }
   var fell = false;
   client.on("connect", function(){ connected = true; setNet("みんなとつながってるよ","on");
@@ -425,7 +495,8 @@ function connectMQTT(){
 }
 function fallbackMQTT(){
   try{ if(client){ client.end(true); } }catch(e){}
-  var opts = { clientId: "aiue-"+me.id+"-"+rid(), clean:true, reconnectPeriod:3000, connectTimeout:8000 };
+  var opts = { clientId: "aiue-"+me.id+"-"+rid(), clean:true, reconnectPeriod:3000, connectTimeout:8000,
+    will: { topic: baseTopic+"/player/"+me.id, payload:"", qos:1, retain:true } };
   client = mqtt.connect("wss://test.mosquitto.org:8081/mqtt", opts);
   client.on("connect", function(){ connected = true; setNet("みんなとつながってるよ（予備回線）","on");
     client.subscribe(baseTopic+"/state",{qos:1});
@@ -447,11 +518,21 @@ function publishState(){
   pub(baseTopic+"/state", G, true);
 }
 function myPublic(){
-  return { id:me.id, name:me.name, color:me.color, ready:!!myWord, open:myOpenChars, wordLen:myWord.length, ts:Date.now(), joinTs:joinTs, bot:false };
+  /* ゲーム終了時のみ、自分の言葉全文を全見せ用に公開する（途中は絶対に送らない） */
+  var reveal = (G.phase === "ended" && myWord) ? myWord : "";
+  return { id:me.id, name:me.name, color:me.color, ready:!!myWord, open:myOpenChars, wordLen:myWord.length, ts:Date.now(), joinTs:joinTs, bot:false, reveal:reveal };
 }
 function publishPlayer(){ pub(baseTopic+"/player/"+me.id, myPublic(), true); }
 function publishBot(b){
-  pub(baseTopic+"/player/"+b.id, { id:b.id, name:b.name, color:b.color, ready:true, open:b.open, wordLen:b.word.length, ts:Date.now(), joinTs:b.joinTs, bot:true }, true);
+  var reveal = (G.phase === "ended" && b.word) ? b.word : "";
+  pub(baseTopic+"/player/"+b.id, { id:b.id, name:b.name, color:b.color, ready:true, open:b.open, wordLen:b.word.length, ts:Date.now(), joinTs:b.joinTs, bot:true, reveal:reveal }, true);
+}
+function publishRevealIfEnded(){
+  if (G.phase !== "ended") return;
+  if (revealedRound === G.round) return;
+  revealedRound = G.round;
+  publishPlayer();
+  bots.forEach(publishBot);
 }
 function sanitizePlayer(d){
   if (!d || typeof d.id !== "string" || !d.id) return null;
@@ -460,16 +541,24 @@ function sanitizePlayer(d){
     var v = (Array.isArray(d.open) && typeof d.open[i] === "string" && d.open[i].length === 1 && BOARD_CHARS.indexOf(d.open[i]) >= 0) ? d.open[i] : "";
     open.push(v);
   }
+  var wl = (typeof d.wordLen === "number") ? Math.max(0, Math.min(8, Math.floor(d.wordLen))) : 0;
+  var reveal = "";
+  if (typeof d.reveal === "string" && wl >= 2 && d.reveal.length === wl){
+    var okR = true;
+    for (var ri=0; ri<d.reveal.length; ri++){ if (BOARD_CHARS.indexOf(d.reveal[ri]) < 0){ okR = false; break; } }
+    if (okR) reveal = d.reveal;
+  }
   return {
     id: d.id.slice(0,40),
     name: String(d.name||"ななし").slice(0,20),
     color: (typeof d.color === "number" && d.color >= 0 && d.color < 6) ? Math.floor(d.color) : 0,
     ready: !!d.ready,
     open: open,
-    wordLen: (typeof d.wordLen === "number") ? Math.max(0, Math.min(8, Math.floor(d.wordLen))) : 0,
+    wordLen: wl,
     ts: (typeof d.ts === "number") ? d.ts : Date.now(),
     joinTs: (typeof d.joinTs === "number") ? d.joinTs : Date.now(),
-    bot: !!d.bot
+    bot: !!d.bot,
+    reveal: reveal
   };
 }
 function sanitizeState(d){
@@ -503,7 +592,7 @@ function sanitizeState(d){
     log: Array.isArray(d.log) ? d.log.slice(-40).map(function(x){ return String(x).slice(0,200); }) : []
   };
 }
-function onMessage(topic, payload){
+function onMessage(topic, payload, packet){
   var txt = payload.toString(); if(!txt) return;
   var data; try{ data = JSON.parse(txt); }catch(e){ return; }
   if (topic === baseTopic+"/state"){
@@ -520,12 +609,15 @@ function onMessage(topic, payload){
     var prevSeq = G.seq;
     G = clean; if (cs) G.stamp = cs;
     /* ラウンドが進んだら＝誰かが「もう一度遊ぶ」を押した合図。全端末で自分の言葉をリセットして同期する */
-    if (G.round !== localRound){ localRound = G.round; resetLocal(); }
+    if (G.round !== localRound){ localRound = G.round; Object.keys(players).forEach(function(k){ players[k].reveal = ""; }); resetLocal(); }
     tryRestoreWord();
     if (G.seq !== prevSeq && G.lastAttack) handleAttackLanded();
+    publishRevealIfEnded();
     render();
   } else if (topic.indexOf(baseTopic+"/player/") === 0){
     var p = sanitizePlayer(data); if(!p) return;
+    /* 購読直後に届いた自分の古い参加者情報（新しいもの）があれば、自分はこの部屋の続きから戻ってきた扱いにする */
+    if (packet && packet.retain && p.id === me.id && Date.now() - p.ts < 30000) sawRetainedSelf = true;
     var old = players[p.id];
     if (old && p.ts < old.ts) return;   /* 古い参加者情報で巻き戻さない */
     /* 同じ名前の別IDは同じ人の入り直しとみなし、古い方を消す（重複登録しない） */
@@ -605,7 +697,9 @@ function resolveAttack(la){
     }
   }
   G.log = (G.log||[]).concat([logMsg]).slice(-40);
-  publishState(); render();
+  publishState();
+  publishRevealIfEnded();
+  render();
 }
 
 /* ================= 進行操作 ================= */
@@ -631,6 +725,7 @@ function startBattle(){
 }
 function resetLocal(){
   /* 自分の端末だけの状態（秘密の言葉・タイル・CPU）をリセットする。言葉そのものは同期されないので各端末で個別に行う */
+  revealedRound = 0;
   myWord = ""; myPadded = []; myOpenChars = ["","","","","","","",""];
   prevOpenMap = {};
   var iw = document.getElementById("in-word"); if (iw) iw.value = "";
@@ -657,6 +752,7 @@ function playAgain(){
   /* 誰か1人が押せば、ラウンド番号の前進を合図に全端末が同期して再戦準備に入る */
   G.phase = "lobby"; G.round = (G.round||1)+1; G.turnId = null; G.atk = 0; G.used = []; G.winnerId = null; G.lastAttack = null;
   localRound = G.round;
+  Object.keys(players).forEach(function(k){ players[k].reveal = ""; });
   resetLocal();
   addLogLocal("🔁 ラウンド"+G.round+"！言葉を入力し直してね");
   publishState(); render();
@@ -705,17 +801,28 @@ function render(){
     var padded;
     if (isMe && myPadded.length) padded = myPadded;
     else { padded = []; for (var i=0;i<8;i++) padded.push(i < p.wordLen ? "？" : "×"); }
+    /* 終了時は全見せ：自分の言葉・公開された reveal・自分のCPUの言葉から全文を作る */
+    var endedReveal = "";
+    if (G.phase === "ended"){
+      if (isMe && myWord) endedReveal = myWord;
+      else if (p.reveal) endedReveal = p.reveal;
+      else {
+        for (var bi=0; bi<bots.length; bi++){ if (bots[bi].id === p.id){ endedReveal = bots[bi].word; break; } }
+      }
+    }
     var tiles = "";
     for (var pos=7; pos>=0; pos--){
       var isX = pos >= p.wordLen;
       var openCh = !isX ? (p.open[pos] || "") : "";
       var open = !!openCh;
-      // OPENした文字は「宣言された文字」そのものなので公開情報。未OPENの文字は同期されない。
+      var revealedCh = (endedReveal && pos < endedReveal.length) ? endedReveal[pos] : "";
+      // OPENした文字は「宣言された文字」そのものなので公開情報。未OPENの文字は同期されない（終了時の全見せを除く）。
       var frontCh, frontCls;
       if (isX){ frontCh = "×"; frontCls = "front x"; }
+      else if (revealedCh){ frontCh = revealedCh; frontCls = open ? "front hitface" : "front"; }
       else if (open){ frontCh = openCh; frontCls = "front hitface"; }
       else { frontCh = isMe && myPadded.length ? myPadded[pos] : "？"; frontCls = "front mine"; }
-      var showOpen = open || (isMe && myPadded.length);
+      var showOpen = !!revealedCh || open || (isMe && myPadded.length && G.phase !== "ended");
       tiles += '<div class="tile'+(showOpen?" open":"")+'">'
         + (pos===0 ? '<span class="flagpole"></span><span class="flag"></span>' : '')
         + '<div class="tile-in">'
@@ -750,6 +857,20 @@ function render(){
       banner.textContent = "🏆 ゲーム終了！";
       banner.className = "turnbanner";
       $("winner-txt").innerHTML = "🏆 勝者は <span style='color:"+COLORS[(w?w.color:0)%6]+"'>"+escapeHtml(w?w.name:"？")+"</span> ！";
+      var rhtml = "";
+      list.forEach(function(p){
+        var full = "";
+        if (p.id === me.id && myWord) full = myWord;
+        else if (p.reveal) full = p.reveal;
+        else { for (var bi2=0; bi2<bots.length; bi2++){ if (bots[bi2].id === p.id){ full = bots[bi2].word; break; } } }
+        var elim2 = p.ready && isElim(p);
+        rhtml += '<div class="reveal-row">'
+          + '<span class="pdot" style="background:'+COLORS[p.color%6]+'"></span>'
+          + '<span class="pname">'+escapeHtml(p.name)+(p.id===me.id?"（あなた）":"")+(p.bot?" 🤖":"")+(elim2?' <span class="ptag dead">💀 脱落</span>':"")+'</span>'
+          + (full ? '<span class="reveal-word">'+escapeHtml(full)+'</span>' : '<span class="reveal-wait">公開待ち…</span>')
+          + '</div>';
+      });
+      $("reveal-list").innerHTML = rhtml || '<p class="hint center">参加者がいないよ</p>';
     } else if (turnP){
       var mine = G.turnId === me.id;
       banner.textContent = mine ? ("⚔️ あなたの番！ "+(G.atk===1?"🔥 連続攻撃チャンス（2回目）":"文字を選んで攻撃してね")) : ("⏳ "+turnP.name+" の番… "+(G.atk===1?"（2回目の攻撃）":""));
@@ -790,11 +911,19 @@ $("btn-join").addEventListener("click", function(){
   if (!name){ $("entry-err").textContent = "名前を入れてね"; return; }
   me.name = name; me.room = ROOM;
   try{ localStorage.setItem("aiue_name", name); }catch(e){}
+  /* 同じタブで入室済みなら「戻ってきた」扱いにして、入室直後の部屋リセット対象から外す */
+  try{
+    returningSession = sessionStorage.getItem("aiue_inroom") === "1";
+    sessionStorage.setItem("aiue_inroom", "1");
+  }catch(e){}
   // カラーは入室タイミングで仮決定（参加順に render で表示、実カラーは空き色）
   me.color = Math.floor(Math.random()*6);
   $("scr-entry").classList.add("hidden");
   $("scr-game").classList.remove("hidden");
   connectMQTT();
+  /* 空室チェックは接続時ではなく入室完了のここで予約する（名前入力に4.2秒以上かかっても確実に走るように） */
+  roomCheckRetries = 0;
+  scheduleRoomCheck();
   render();
 });
 $("btn-topic").addEventListener("click", function(){
@@ -833,9 +962,14 @@ $("btn-bot").addEventListener("click", function(){
   bots.push(b); publishBot(b); render();
 });
 $("btn-leave").addEventListener("click", function(){
-  try{ pub(baseTopic+"/player/"+me.id, null, true); bots.forEach(function(b){ pub(baseTopic+"/player/"+b.id, null, true); }); if(client) client.end(); }catch(e){}
-  try{ localStorage.removeItem("aiue_save"); }catch(e){}
-  location.reload();
+  /* 確認なしで1回押しで即退室。自分が最後の1人なら、部屋の状態も初期状態に戻してから出る（部屋を壊す） */
+  var othersLeft = sortedPlayers().some(function(p){ return p.id !== me.id && !p.bot; });
+  try{
+    if (!othersLeft && stateReceived){ G = freshState(); publishState(); }
+    pub(baseTopic+"/player/"+me.id, null, true); bots.forEach(function(b){ pub(baseTopic+"/player/"+b.id, null, true); });
+  }catch(e){}
+  try{ localStorage.removeItem("aiue_save"); sessionStorage.removeItem("aiue_inroom"); sessionStorage.removeItem("aiue_joints"); }catch(e){}
+  setTimeout(function(){ try{ if(client) client.end(); }catch(e){} location.reload(); }, 350);
 });
 try{
   var sn = localStorage.getItem("aiue_name");
