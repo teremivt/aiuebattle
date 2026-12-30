@@ -52,6 +52,7 @@
   label.flabel:first-child{margin-top:0}
   input[type=text]{width:100%;font:inherit;font-weight:700;font-size:1.5cqw;padding:.6cqw 1cqw;border:.28cqw solid var(--line);border-radius:1.1cqw;background:#fff;color:var(--ink);min-height:3.4cqw}
   input[type=text]:focus{outline:.28cqw solid var(--sun);outline-offset:1px}
+  input[type=text]::placeholder{opacity:.2}
   .btn{font:inherit;font-weight:800;border:.28cqw solid var(--line);border-radius:999px;background:#fff;color:var(--ink);padding:.55cqw 1.6cqw;cursor:pointer;box-shadow:0 .35cqw 0 var(--line);font-size:1.3cqw;min-height:3.6cqw}
   .btn:active{transform:translateY(.25cqw);box-shadow:0 .1cqw 0 var(--line)}
   .btn.primary{background:var(--sun);font-size:1.55cqw;width:100%;padding:.8cqw}
@@ -271,7 +272,7 @@
       <span class="pill"><span class="dot wait" id="net-dot"></span><span id="net-txt">接続中…</span></span>
       <span class="pill" id="sb-round"></span>
       <span class="pill" id="sb-turn">✏️ 準備中</span>
-      <span class="pill">最終更新：12月30日 9:37</span>
+      <span class="pill">最終更新：12月30日 10:38</span>
       <span class="spacer"></span>
       <button class="btn small" id="btn-leave">退室する</button>
     </div>
@@ -360,7 +361,8 @@ for (var dan=0; dan<5; dan++){
   for (var gyou=ROWS.length-1; gyou>=0; gyou--){ drow.push(ROWS[gyou][dan] || ""); }
   DISPLAY_ROWS.push(drow);
 }
-var COLORS = ["#ff5252","#2f9bff","#ffb400","#22b573","#9b59d0","#ff7fa5"];
+/* プレイヤーカラー：入室人数に上限はないので、色は多めに用意し、尽きたら先頭から繰り返す */
+var COLORS = ["#ff5252","#2f9bff","#ffb400","#22b573","#9b59d0","#ff7fa5","#00b8c4","#8bc34a","#ff7a1a","#5c6bc0","#c2185b","#00897b","#7cb342","#fb8c00","#6d4c41","#3949ab","#d81b60","#00acc1","#9e9d24","#e65100","#4527a0","#ad1457","#00695c","#558b2f","#ef6c00","#283593","#880e4f","#006064","#33691e","#bf360c"];
 var BOT_WORDS = ["すいか","りんこ","みかん","たいよう","ねこ","いぬ","うみ","そら","かせ","つき","ほし","ゆき","あめ","くも","さくら","もも","ふね","とり","さかな","うさき","かめ","たぬき","きつね","けえき","すし","そは","おちゃ","れもん","はなひ","とけい","かはん","くつ","ほん","えんひつ","らーめん","こーひー","けーき","かれー","ちーす"];
 var TOPICS = ["飲みもの","動物","くだもの","野菜","食べもの","おかし","すしネタ","色","花","鳥","魚","虫","乗りもの","文房具","家具","家電","楽器","スポーツ","天気","自然","海のもの","山のもの","体の一部","服","帽子やくつ","学校にあるもの","台所にあるもの","お風呂にあるもの","公園にあるもの","駅にあるもの","コンビニにあるもの","夏のもの","冬のもの","秋のもの","春のもの","丸いもの","四角いもの","冷たいもの","温かいもの","甘いもの","すっぱいもの","速いもの","大きいもの","小さいもの","かわいいもの","怖いもの","音が出るもの","光るもの"];
 var ROOM = "main";   /* 部屋は1つだけ・入室コードなし */
@@ -551,7 +553,7 @@ function sanitizePlayer(d){
   return {
     id: d.id.slice(0,40),
     name: String(d.name||"ななし").slice(0,20),
-    color: (typeof d.color === "number" && d.color >= 0 && d.color < 6) ? Math.floor(d.color) : 0,
+    color: (typeof d.color === "number" && d.color >= 0 && d.color < COLORS.length) ? Math.floor(d.color) : 0,
     ready: !!d.ready,
     open: open,
     wordLen: wl,
@@ -568,7 +570,7 @@ function sanitizeState(d){
   if (d.lastAttack && typeof d.lastAttack.char === "string" && d.lastAttack.char.length === 1 && BOARD_CHARS.indexOf(d.lastAttack.char) >= 0){
     var pre = {};
     if (d.lastAttack.preOpen && typeof d.lastAttack.preOpen === "object"){
-      Object.keys(d.lastAttack.preOpen).slice(0,10).forEach(function(k){
+      Object.keys(d.lastAttack.preOpen).slice(0,200).forEach(function(k){
         var arr = d.lastAttack.preOpen[k];
         var clean = [];
         for (var i=0;i<8;i++){ clean.push(Array.isArray(arr) && typeof arr[i] === "string" && arr[i].length === 1 && BOARD_CHARS.indexOf(arr[i]) >= 0 ? arr[i] : ""); }
@@ -780,8 +782,8 @@ function render(){
   if (myIdx > 0){
     var taken = list.slice(0,myIdx).map(function(p){return p.color;});
     if (taken.indexOf(me.color) >= 0){
-      var free = 0; while (taken.indexOf(free)>=0 && free<6) free++;
-      if (free !== me.color){ me.color = free%6; bots.forEach(function(b){ if(b.color===me.color){ b.color=(me.color+1)%6; publishBot(b);} }); publishPlayer(); }
+      var free = 0; while (taken.indexOf(free)>=0 && free<COLORS.length) free++;
+      if (free !== me.color){ me.color = free%COLORS.length; bots.forEach(function(b){ if(b.color===me.color){ b.color=(me.color+1)%COLORS.length; publishBot(b);} }); publishPlayer(); }
     }
   }
 
@@ -826,12 +828,12 @@ function render(){
       tiles += '<div class="tile'+(showOpen?" open":"")+'">'
         + (pos===0 ? '<span class="flagpole"></span><span class="flag"></span>' : '')
         + '<div class="tile-in">'
-        + '<div class="face back" style="border-color:var(--ink)"><span class="head" style="background:'+COLORS[p.color%6]+'"></span><span class="q" style="color:'+COLORS[p.color%6]+'">？</span></div>'
+        + '<div class="face back" style="border-color:var(--ink)"><span class="head" style="background:'+COLORS[p.color%COLORS.length]+'"></span><span class="q" style="color:'+COLORS[p.color%COLORS.length]+'">？</span></div>'
         + '<div class="face '+frontCls+'"><span class="ch">'+escapeHtml(frontCh)+'</span></div>'
         + '</div></div>';
     }
     html += '<div class="pcard'+(isTurn?" turn":"")+(elim?" elim":"")+'">'
-      + '<div class="phead"><span class="pdot" style="background:'+COLORS[p.color%6]+'"></span>'
+      + '<div class="phead"><span class="pdot" style="background:'+COLORS[p.color%COLORS.length]+'"></span>'
       + '<span class="pname">'+escapeHtml(p.name)+(isMe?"（あなた）":"")+(p.bot?" 🤖":"")+'</span>'
       + (isTurn?'<span class="ptag" style="background:var(--sun)">⚔️ 攻撃中</span>':"")
       + (elim?'<span class="ptag dead">💀 脱落</span>': (p.ready?'<span class="ptag ready">✅ 言葉OK</span>':'<span class="ptag">✏️ 言葉を考え中…</span>'))
@@ -856,7 +858,7 @@ function render(){
       var w = list.find(function(p){return p.id===G.winnerId;});
       banner.textContent = "🏆 ゲーム終了！";
       banner.className = "turnbanner";
-      $("winner-txt").innerHTML = "🏆 勝者は <span style='color:"+COLORS[(w?w.color:0)%6]+"'>"+escapeHtml(w?w.name:"？")+"</span> ！";
+      $("winner-txt").innerHTML = "🏆 勝者は <span style='color:"+COLORS[(w?w.color:0)%COLORS.length]+"'>"+escapeHtml(w?w.name:"？")+"</span> ！";
       var rhtml = "";
       list.forEach(function(p){
         var full = "";
@@ -865,7 +867,7 @@ function render(){
         else { for (var bi2=0; bi2<bots.length; bi2++){ if (bots[bi2].id === p.id){ full = bots[bi2].word; break; } } }
         var elim2 = p.ready && isElim(p);
         rhtml += '<div class="reveal-row">'
-          + '<span class="pdot" style="background:'+COLORS[p.color%6]+'"></span>'
+          + '<span class="pdot" style="background:'+COLORS[p.color%COLORS.length]+'"></span>'
           + '<span class="pname">'+escapeHtml(p.name)+(p.id===me.id?"（あなた）":"")+(p.bot?" 🤖":"")+(elim2?' <span class="ptag dead">💀 脱落</span>':"")+'</span>'
           + (full ? '<span class="reveal-word">'+escapeHtml(full)+'</span>' : '<span class="reveal-wait">公開待ち…</span>')
           + '</div>';
@@ -917,7 +919,7 @@ $("btn-join").addEventListener("click", function(){
     sessionStorage.setItem("aiue_inroom", "1");
   }catch(e){}
   // カラーは入室タイミングで仮決定（参加順に render で表示、実カラーは空き色）
-  me.color = Math.floor(Math.random()*6);
+  me.color = Math.floor(Math.random()*COLORS.length);
   $("scr-entry").classList.add("hidden");
   $("scr-game").classList.remove("hidden");
   connectMQTT();
@@ -956,9 +958,9 @@ $("btn-start").addEventListener("click", startBattle);
 $("btn-again").addEventListener("click", playAgain);
 $("btn-bot").addEventListener("click", function(){
   var usedColors = sortedPlayers().map(function(p){return p.color;});
-  var c = 0; while (usedColors.indexOf(c)>=0 && c<6) c++;
+  var c = 0; while (usedColors.indexOf(c)>=0 && c<COLORS.length) c++;
   var w = pickBotWord();
-  var b = { id:"bot-"+rid(), name:"CPU"+(bots.length+1), color:c%6, word:w, open:["","","","","","","",""], joinTs:Date.now()+bots.length+1 };
+  var b = { id:"bot-"+rid(), name:"CPU"+(bots.length+1), color:c%COLORS.length, word:w, open:["","","","","","","",""], joinTs:Date.now()+bots.length+1 };
   bots.push(b); publishBot(b); render();
 });
 $("btn-leave").addEventListener("click", function(){
@@ -970,6 +972,10 @@ $("btn-leave").addEventListener("click", function(){
   }catch(e){}
   try{ localStorage.removeItem("aiue_save"); sessionStorage.removeItem("aiue_inroom"); sessionStorage.removeItem("aiue_joints"); }catch(e){}
   setTimeout(function(){ try{ if(client) client.end(); }catch(e){} location.reload(); }, 350);
+});
+/* 名前は入力した時点でも端末に覚えておく（入室しなくても次回ひらいたとき自動で入っているように） */
+$("in-name").addEventListener("input", function(){
+  try{ localStorage.setItem("aiue_name", $("in-name").value.trim()); }catch(e){}
 });
 try{
   var sn = localStorage.getItem("aiue_name");
