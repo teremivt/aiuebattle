@@ -272,7 +272,7 @@
       <span class="pill"><span class="dot wait" id="net-dot"></span><span id="net-txt">接続中…</span></span>
       <span class="pill" id="sb-round"></span>
       <span class="pill" id="sb-turn">✏️ 準備中</span>
-      <span class="pill">最終更新：12月30日 10:38</span>
+      <span class="pill">最終更新：1月1日 4:20</span>
       <span class="spacer"></span>
       <button class="btn small" id="btn-leave">退室する</button>
     </div>
@@ -374,6 +374,8 @@ function normalizeWord(raw){
   var out = "";
   for (var i=0;i<s.length;i++){
     var ch = s[i];
+    var code = ch.charCodeAt(0);
+    if (code >= 0x30A1 && code <= 0x30F6) ch = String.fromCharCode(code - 0x60);   /* カタカナ→ひらがな（「ー」は範囲外なのでそのまま残る） */
     if (DAKU[ch]) ch = DAKU[ch];
     if (SMALL[ch]) ch = SMALL[ch];
     out += ch;
@@ -427,6 +429,7 @@ var processedSeq = 0;
 var VER = 2;
 var stateReceived = false, seedTimer = null, localRound = 0, prevOpenMap = {};
 var preAttackOpen = null;   // 攻撃前のopenスナップショット（攻撃者のみ）
+var attackPending = false;  // 自分の攻撃を送信済みで解決待ちの間は次の攻撃を受け付けない（二重発火防止）
 var resolvingSeq = 0;
 var revealedRound = 0;      // 終了時に自分の言葉を全見せ公開済みのラウンド
 var sawRetainedSelf = false; // 入室前に自分の参加者情報が残っていた＝自分はこの部屋の続きから来た
@@ -436,6 +439,14 @@ var roomCheckTimer = null;
 /* ================= MQTT ================= */
 var client = null, connected = false, baseTopic = "";
 function setNet(txt, cls){ document.getElementById("net-txt").textContent = txt; document.getElementById("net-dot").className = "dot "+cls; }
+/* 再接続のたびに呼ばれる：切断中に publish が捨てられて自分の変更が手元にだけ残っている場合、
+   retained の方が新しければそちらに置き換わっている（stampBy が他人になっている）はずなので、
+   stampBy が自分のままなら自分の状態の方が新しい＝送り直して同期を回復する */
+function scheduleRepublish(){
+  setTimeout(function(){
+    if (connected && stateReceived && G.stamp && G.stampBy === me.id) publishState();
+  }, 900);
+}
 function scheduleSeed(){
   /* 入室直後は retained な状態が届くのを待つだけにする。
      空の初期状態を publish すると、進行中のお題・状態を新しいスタンプで上書きして消してしまうため、
@@ -489,7 +500,7 @@ function connectMQTT(){
   client.on("connect", function(){ connected = true; setNet("みんなとつながってるよ","on");
     client.subscribe(baseTopic+"/state",{qos:1});
     client.subscribe(baseTopic+"/player/+",{qos:1});
-    publishPlayer(); scheduleSeed();
+    publishPlayer(); scheduleSeed(); scheduleRepublish();
   });
   client.on("error", function(){ if(!connected && !fell){ fell = true; fallbackMQTT(); } });
   client.on("close", function(){ if(connected){ connected=false; setNet("再接続中…","wait"); } });
@@ -503,7 +514,7 @@ function fallbackMQTT(){
   client.on("connect", function(){ connected = true; setNet("みんなとつながってるよ（予備回線）","on");
     client.subscribe(baseTopic+"/state",{qos:1});
     client.subscribe(baseTopic+"/player/+",{qos:1});
-    publishPlayer(); scheduleSeed();
+    publishPlayer(); scheduleSeed(); scheduleRepublish();
   });
   client.on("close", function(){ if(connected){ connected=false; setNet("再接続中…","wait"); } });
   client.on("message", onMessage);
@@ -595,7 +606,16 @@ function sanitizeState(d){
   };
 }
 function onMessage(topic, payload, packet){
-  var txt = payload.toString(); if(!txt) return;
+  var txt = payload.toString();
+  /* 空ペイロード＝参加者登録の削除通知（退室・部屋を壊す・接続断時のwill）。
+     ここで捨てると削除が伝わらず、幽霊参加者が残って同期がずれる */
+  if (!txt){
+    if (topic.indexOf(baseTopic+"/player/") === 0){
+      var pid = topic.slice((baseTopic+"/player/").length);
+      if (pid && players[pid]){ delete players[pid]; render(); }
+    }
+    return;
+  }
   var data; try{ data = JSON.parse(txt); }catch(e){ return; }
   if (topic === baseTopic+"/state"){
     var clean = sanitizeState(data); if(!clean) return;
@@ -622,6 +642,7 @@ function onMessage(topic, payload, packet){
     if (packet && packet.retain && p.id === me.id && Date.now() - p.ts < 30000) sawRetainedSelf = true;
     var old = players[p.id];
     if (old && p.ts < old.ts) return;   /* 古い参加者情報で巻き戻さない */
+    p.recvAt = Date.now();   /* 自分の端末で受け取った時刻。生存判定は送信側の時計でなくこちらで測る（時計ズレで参加者が消えたりしないように） */
     /* 同じ名前の別IDは同じ人の入り直しとみなし、古い方を消す（重複登録しない） */
     if (!p.bot){
       Object.keys(players).forEach(function(k){
@@ -658,7 +679,7 @@ function handleAttackLanded(){
 function isElim(p){ return p.wordLen>0 && p.open.slice(0,p.wordLen).every(function(x){return !!x;}); }
 function sortedPlayers(){
   var arr = Object.keys(players).map(function(k){return players[k];})
-    .filter(function(p){ return Date.now()-p.ts < 25000 || p.id===me.id || p.bot; });
+    .filter(function(p){ return Date.now()-(p.recvAt||p.ts) < 25000 || p.id===me.id || p.bot; });
   /* 同じ人は1人だけ：同名（ボット以外）は、自分本人＞新しいts の順で1件だけ残す */
   var byName = {};
   arr.forEach(function(p){
@@ -671,6 +692,7 @@ function sortedPlayers(){
 }
 function resolveAttack(la){
   if (resolvingSeq >= la.seq) return; resolvingSeq = la.seq;
+  attackPending = false;
   var list = sortedPlayers();
   var hits = [];
   list.forEach(function(p){
@@ -678,6 +700,8 @@ function resolveAttack(la){
     for (var i=0;i<p.wordLen;i++){ if (p.open[i] && !before[i]) { hits.push(p); break; } }
   });
   var hitNames = hits.map(function(p){return p.name;});
+  var attackerP = list.find(function(p){return p.id===la.attackerId;});
+  var attackerAlive = !!attackerP && attackerP.ready && !isElim(attackerP);   /* 自分の攻撃で自分もろとも脱落した場合はボーナス攻撃なし */
   var alive = list.filter(function(p){ return p.ready && !isElim(p); });
   var logMsg = "⚔️ "+la.attackerName+" の攻撃「"+la.char+"」→ ";
   logMsg += hits.length ? ("💥 ヒット！ "+hitNames.join("・")) : "スカ… 誰にも当たらなかった";
@@ -688,7 +712,7 @@ function resolveAttack(la){
   } else if (alive.length === 0){
     G.winnerId = la.attackerId; G.phase = "ended";
     logMsg += " ／ 🏆 同時脱落！攻撃した "+la.attackerName+" の勝ち！";
-  } else if (hits.length && G.atk === 0){
+  } else if (hits.length && G.atk === 0 && attackerAlive){
     G.atk = 1; logMsg += " ／ 🔥 もう1回攻撃できる！";
   } else {
     G.atk = 0;
@@ -708,7 +732,11 @@ function resolveAttack(la){
 function addLogLocal(msg){ G.log = (G.log||[]).concat([msg]).slice(-40); }
 function doAttack(ch){
   if (G.phase !== "battle" || G.turnId !== me.id) return;
+  if (attackPending) return;   /* 前の攻撃の解決が終わるまで次は打てない（速い連打で2回攻撃になるのを防ぐ） */
+  var meP = players[me.id];
+  if (!meP || !meP.ready || isElim(meP)) return;   /* 脱落したプレイヤーは攻撃できない */
   if (G.used.indexOf(ch) >= 0) return;
+  attackPending = true;
   var pre = {};
   sortedPlayers().forEach(function(p){ pre[p.id] = p.open.slice(); });
   G.used = G.used.concat([ch]);
@@ -721,13 +749,15 @@ function doAttack(ch){
 function startBattle(){
   var list = sortedPlayers().filter(function(p){return p.ready;});
   if (list.length < 2) return;
-  G.phase = "battle"; G.turnId = list[0].id; G.atk = 0; G.used = []; G.winnerId = null;
-  addLogLocal("⚔️ バトル開始！お題は「"+G.topicText+"」 "+list[0].name+" からスタート！");
+  var startIdx = ((G.round||1)-1) % list.length;   /* スタートプレイヤーはラウンドごとに1席ずつずらして偏らないようにする */
+  G.phase = "battle"; G.turnId = list[startIdx].id; G.atk = 0; G.used = []; G.winnerId = null;
+  addLogLocal("⚔️ バトル開始！お題は「"+G.topicText+"」 "+list[startIdx].name+" からスタート！");
   publishState(); render();
 }
 function resetLocal(){
   /* 自分の端末だけの状態（秘密の言葉・タイル・CPU）をリセットする。言葉そのものは同期されないので各端末で個別に行う */
   revealedRound = 0;
+  attackPending = false;
   myWord = ""; myPadded = []; myOpenChars = ["","","","","","","",""];
   prevOpenMap = {};
   var iw = document.getElementById("in-word"); if (iw) iw.value = "";
@@ -885,7 +915,7 @@ function render(){
       row.forEach(function(c){
         if (!c){ bhtml += '<span class="cell" style="visibility:hidden"></span>'; return; }
         var used = G.used.indexOf(c) >= 0;
-        var canTap = G.phase==="battle" && G.turnId===me.id && !used;
+        var canTap = G.phase==="battle" && G.turnId===me.id && !used && !attackPending;
         var isLast = G.lastAttack && G.lastAttack.char===c;
         bhtml += '<button class="cell'+(used?" used":"")+(isLast?" hit":"")+'" data-ch="'+c+'" '+(canTap?"":"disabled")+'>'+c+'</button>';
       });
